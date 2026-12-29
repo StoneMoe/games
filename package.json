@@ -1,0 +1,29 @@
+{
+  "name": "boardgames",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && wrangler d1 migrations apply DB --local && wrangler dev --local --port 8787",
+    "ui": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "check": "vue-tsc --noEmit && tsc -p tsconfig.worker.json",
+    "test": "node --test tests/profile.test.ts tests/game.test.ts tests/workshop.test.ts tests/hands.test.ts tests/holdem.test.ts",
+    "test:rooms": "node --test tests/rooms.test.ts tests/poker-rooms.test.ts",
+    "verify": "pnpm run check && pnpm run test && pnpm run build && wrangler deploy --dry-run",
+    "deploy": "pnpm run verify && wrangler deploy"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.96.0",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/node": "^24.19.5",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.6",
+    "vue-tsc": "^3.4.5",
+    "wrangler": "^4.177.0"
+  }
+}
