@@ -27,7 +27,7 @@ test('首次访问、损坏的名片或存储不可读时等待玩家确认', as
   const { storage, reload } = browser(t)
   assert.equal((await reload()).profile.value, null)
   for (const raw of ['{', 'null', '{"name":42}', '{"name":"小猫","avatar":8}']) {
-    storage.setItem('boardgames.profile.v1', raw)
+    storage.setItem('games.profile.v1', raw)
     assert.equal((await reload()).profile.value, null)
   }
   storage.getItem = () => { throw new Error('无法读取') }
@@ -42,7 +42,7 @@ test('名片只保存规范化的昵称和头像，刷新后仍可读取', async
   assert.deepEqual(saveProfile(draft), expected)
   assert.deepEqual(profile.value, expected)
   assert.equal(data.size, 1)
-  assert.deepEqual(JSON.parse(data.get('boardgames.profile.v1')!), expected)
+  assert.deepEqual(JSON.parse(data.get('games.profile.v1')!), expected)
   assert.deepEqual((await reload()).profile.value, expected)
 })
 

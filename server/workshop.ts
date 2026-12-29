@@ -1,4 +1,4 @@
-import { isWordPackGame } from '../shared/catalog.ts'
+import { isWordPackGame, type PackGameId } from '../shared/catalog.ts'
 import {
   limits, statusText, type PackDetail, type PackInput, type PackList, type PackSummary, type WorkshopSettings,
 } from '../shared/workshop.ts'
@@ -82,18 +82,18 @@ function detail({ payload, ...row }: DetailRow, hash: string | null): PackDetail
   return { ...summary(row, hash), words: JSON.parse(payload).words }
 }
 
-// All game-room reads and shared links use the same public-only projection.
-export async function loadPack(db: D1Database, id: string, hash: string | null = null): Promise<PackDetail | null> {
-  if (typeof id !== 'string' || !uuid.test(id)) return null
+// Rooms and public detail requests see only releases from the selected game.
+export async function loadPack(db: D1Database, id: string, gameId: PackGameId, hash: string | null = null): Promise<PackDetail | null> {
+  if (typeof id !== 'string' || !uuid.test(id) || !isWordPackGame(gameId)) return null
   const row = await db.prepare(`SELECT ${columns}, payload FROM workshop_public
-    WHERE id = ? AND kind = 'word-pack'`).bind(id).first<DetailRow>()
+    WHERE id = ? AND game_id = ? AND kind = 'word-pack'`).bind(id, gameId).first<DetailRow>()
   return row ? detail(row, hash) : null
 }
 
-async function latest(db: D1Database, id: string, hash: string | null) {
+async function latest(db: D1Database, id: string, gameId: PackGameId, hash: string | null) {
   const row = await db.prepare(`SELECT ${latestColumns}, payload FROM workshop_items
-    WHERE id = ? AND kind = 'word-pack' AND (? IS NULL OR owner_hash = ?)`)
-    .bind(id, hash, hash).first<DetailRow>()
+    WHERE id = ? AND game_id = ? AND kind = 'word-pack' AND (? IS NULL OR owner_hash = ?)`)
+    .bind(id, gameId, hash, hash).first<DetailRow>()
   if (!row) throw missing()
   return detail(row, hash)
 }
@@ -104,19 +104,13 @@ function pageNumber(value: string | null, fallback: number, max: number): number
   return Number(value)
 }
 
-async function list(db: D1Database, params: URLSearchParams, source: Source, hash: string | null): Promise<PackList> {
+async function list(db: D1Database, gameId: PackGameId, params: URLSearchParams, source: Source, hash: string | null): Promise<PackList> {
   const page = pageNumber(params.get('page'), 1, 1_000_000)
   const limit = pageNumber(params.get('limit'), 9, 30)
-  const game = params.get('gameId')
   const q = params.get('q')?.trim().normalize('NFKC')
-  const filters = ['kind = ?']
-  const args = ['word-pack']
+  const filters = ['game_id = ?', 'kind = ?']
+  const args = [gameId, 'word-pack']
   if (params.has('kind') && params.get('kind') !== 'word-pack') throw new WorkshopError(400, '不支持的内容类型')
-  if (game) {
-    if (!isWordPackGame(game)) throw new WorkshopError(400, '这个游戏不支持词包')
-    filters.push('game_id = ?')
-    args.push(game)
-  }
   if (source === 'author') {
     if (!hash) throw new WorkshopError(401, '需要此设备的管理凭据')
     filters.push('owner_hash = ?')
@@ -156,9 +150,9 @@ function text(value: unknown, name: string, max: number, optional = false) {
   return cleaned
 }
 
-function validate(body: Record<string, unknown>): PackInput {
-  const { gameId, kind, words } = body
-  if (!isWordPackGame(gameId) || kind !== 'word-pack') throw new WorkshopError(400, '游戏与内容类型不匹配')
+function validate(body: Record<string, unknown>, gameId: PackGameId): PackInput {
+  const { kind, words } = body
+  if (body.gameId !== gameId || kind !== 'word-pack') throw new WorkshopError(400, '游戏与内容类型不匹配')
   if (!Array.isArray(words) || words.length < limits.min || words.length > limits.max) {
     throw new WorkshopError(400, `词包需要 ${limits.min} 至 ${limits.max} 个词`)
   }
@@ -206,24 +200,26 @@ function revision(value: unknown): number {
   return value
 }
 
-async function settings(request: Request, db: D1Database, admin: boolean): Promise<Response> {
+async function settings(request: Request, db: D1Database, gameId: PackGameId, admin: boolean): Promise<Response> {
   let stmt: D1PreparedStatement
   if (request.method === 'GET') {
-    stmt = db.prepare('SELECT accepting, auto_approve FROM workshop_settings WHERE id = 1')
+    stmt = db.prepare('SELECT accepting, auto_approve FROM workshop_settings WHERE game_id = ?').bind(gameId)
   } else if (admin && request.method === 'PUT') {
     const { accepting, autoApprove } = await readBody(request)
     if (typeof accepting !== 'boolean' || typeof autoApprove !== 'boolean') throw new WorkshopError(400, '请确认两个工坊开关的状态')
-    stmt = db.prepare(`UPDATE workshop_settings SET accepting = ?, auto_approve = ?
-      WHERE id = 1 RETURNING accepting, auto_approve`).bind(Number(accepting), Number(autoApprove))
+    stmt = db.prepare(`INSERT INTO workshop_settings (game_id, accepting, auto_approve) VALUES (?, ?, ?)
+      ON CONFLICT(game_id) DO UPDATE SET accepting = excluded.accepting, auto_approve = excluded.auto_approve
+      RETURNING accepting, auto_approve`).bind(gameId, Number(accepting), Number(autoApprove))
   } else {
     throw new WorkshopError(405, '不支持此操作')
   }
   const row = await stmt.first<{ accepting: number; auto_approve: number }>()
+  if (!row && request.method === 'GET') return json({ accepting: true, autoApprove: false } satisfies WorkshopSettings)
   if (!row) throw new WorkshopError(503, '工坊开关暂不可用')
   return json({ accepting: !!row.accepting, autoApprove: !!row.auto_approve } satisfies WorkshopSettings)
 }
 
-async function review(db: D1Database, id: string, request: Request) {
+async function review(db: D1Database, id: string, gameId: PackGameId, request: Request) {
   const body = await readBody(request)
   const action = body.action
   if (action !== 'approve' && action !== 'reject' && action !== 'hide') throw new WorkshopError(400, '审核操作无效')
@@ -237,20 +233,21 @@ async function review(db: D1Database, id: string, request: Request) {
   }
   const { set, guard } = transitions[action]
   const row = await db.prepare(`UPDATE workshop_items SET ${set}, reason = ?, revision = revision + 1, updated_at = ?
-    WHERE id = ? AND kind = 'word-pack' AND revision = ? AND ${guard} RETURNING ${latestColumns}, payload`)
-    .bind(action === 'approve' ? '' : reason, Date.now(), id, revision(body.revision)).first<DetailRow>()
+    WHERE id = ? AND game_id = ? AND kind = 'word-pack' AND revision = ? AND ${guard} RETURNING ${latestColumns}, payload`)
+    .bind(action === 'approve' ? '' : reason, Date.now(), id, gameId, revision(body.revision)).first<DetailRow>()
   if (row) return json(detail(row, null))
-  await latest(db, id, null) // Distinguish deletion from a stale decision.
+  await latest(db, id, gameId, null) // Distinguish deletion from a stale decision.
   throw conflict()
 }
 
 // Check the current settings inside each SQL statement so an in-flight request
 // cannot bypass a policy change between reading the settings and writing the pack.
-const auto = '(manual_only = 0 AND (SELECT auto_approve FROM workshop_settings WHERE id = 1) = 1)'
+const auto = `(manual_only = 0 AND EXISTS (SELECT 1 FROM workshop_settings
+  WHERE game_id = workshop_items.game_id AND auto_approve = 1))`
 const snapshot = `json_object('title', title, 'author', author, 'description', description,
   'count', item_count, 'payload', payload, 'revision', revision, 'updatedAt', updated_at)`
 
-async function save(request: Request, env: WorkshopEnv, id: string | null, hash: string) {
+async function save(request: Request, env: WorkshopEnv, id: string | null, gameId: PackGameId, hash: string) {
   if (env.PUBLISH_LIMIT) {
     const { success } = await env.PUBLISH_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'local' })
     if (!success) throw new WorkshopError(429, '操作太频繁，请稍后再试')
@@ -258,20 +255,21 @@ async function save(request: Request, env: WorkshopEnv, id: string | null, hash:
   if (request.method === 'DELETE') {
     const version = revision(Number(new URL(request.url).searchParams.get('revision')))
     const removed = await env.DB.prepare(`DELETE FROM workshop_items
-      WHERE id = ? AND kind = 'word-pack' AND owner_hash = ? AND revision = ? RETURNING id`)
-      .bind(id, hash, version).first()
+      WHERE id = ? AND game_id = ? AND kind = 'word-pack' AND owner_hash = ? AND revision = ? RETURNING id`)
+      .bind(id, gameId, hash, version).first()
     if (removed) return json({ ok: true })
   } else {
     const body = await readBody(request)
-    const pack = validate(body)
+    const pack = validate(body, gameId)
     const fields = [pack.title, pack.author, pack.description, pack.words.length,
       JSON.stringify({ words: pack.words }), Date.now()]
     const stmt = id === null
       ? env.DB.prepare(`INSERT INTO workshop_items
           (id, game_id, kind, owner_hash, title, author, description, item_count, payload, updated_at, status)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN auto_approve = 1 THEN 'published' ELSE 'pending' END
-          FROM workshop_settings WHERE id = 1 AND accepting = 1 RETURNING ${latestColumns}, payload`)
-          .bind(crypto.randomUUID(), pack.gameId, pack.kind, hash, ...fields)
+          SELECT ?, game_id, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN auto_approve = 1 THEN 'published' ELSE 'pending' END
+          FROM (SELECT ? AS game_id) LEFT JOIN workshop_settings USING (game_id)
+          WHERE COALESCE(accepting, 1) = 1 RETURNING ${latestColumns}, payload`)
+          .bind(crypto.randomUUID(), pack.kind, hash, ...fields, gameId)
       : env.DB.prepare(`UPDATE workshop_items SET title = ?, author = ?, description = ?,
           item_count = ?, payload = ?, updated_at = ?, revision = revision + 1, reason = '',
           previous = CASE WHEN ${auto} THEN NULL WHEN status = 'published' THEN ${snapshot} ELSE previous END,
@@ -284,7 +282,7 @@ async function save(request: Request, env: WorkshopEnv, id: string | null, hash:
   }
   if (id === null) throw new WorkshopError(403, '工坊暂不接收新作品，已有作品仍可编辑')
   const current = await env.DB.prepare(`SELECT owner_hash AS ownerHash, status, previous IS NOT NULL AS hasRelease
-    FROM workshop_items WHERE id = ? AND kind = 'word-pack'`).bind(id)
+    FROM workshop_items WHERE id = ? AND game_id = ? AND kind = 'word-pack'`).bind(id, gameId)
     .first<{ ownerHash: string; status: string; hasRelease: number }>()
   if (!current) throw missing()
   if (current.ownerHash !== hash) {
@@ -299,7 +297,11 @@ async function handle(request: Request, env: WorkshopEnv) {
   const admin = pathname.startsWith(adminPath + '/')
   if (admin) await requireAdmin(request, env)
   else if (request.headers.has('X-Workshop-Admin')) throw new WorkshopError(400, '请仅在管理接口使用管理口令')
-  if (pathname === settingsPath || pathname === adminPath + '/settings') return settings(request, env.DB, admin)
+  const gameId = searchParams.get('gameId')
+  if (!isWordPackGame(gameId) || searchParams.getAll('gameId').length !== 1) {
+    throw new WorkshopError(400, '请选择一个支持词包的游戏')
+  }
+  if (pathname === settingsPath || pathname === adminPath + '/settings') return settings(request, env.DB, gameId, admin)
 
   const base = admin ? adminPath + '/packs' : path
   const id = pathname === base ? null : pathname.slice(base.length + 1)
@@ -308,21 +310,21 @@ async function handle(request: Request, env: WorkshopEnv) {
   if (request.method === 'GET') {
     const source = admin ? 'admin' : searchParams.get('mine') === '1' ? 'author' : 'public'
     if (source === 'author' && !hash) throw new WorkshopError(401, '需要此设备的管理凭据')
-    if (id === null) return json(await list(env.DB, searchParams, source, hash))
-    if (source !== 'public') return json(await latest(env.DB, id, hash))
-    const pack = await loadPack(env.DB, id, hash)
+    if (id === null) return json(await list(env.DB, gameId, searchParams, source, hash))
+    if (source !== 'public') return json(await latest(env.DB, id, gameId, hash))
+    const pack = await loadPack(env.DB, id, gameId, hash)
     if (!pack) throw missing()
     return json(pack)
   }
   if (admin) {
-    if (id !== null && request.method === 'POST') return review(env.DB, id, request)
+    if (id !== null && request.method === 'POST') return review(env.DB, id, gameId, request)
     throw new WorkshopError(405, '不支持此操作')
   }
   if (id === null ? request.method !== 'POST' : !['PUT', 'DELETE'].includes(request.method)) {
     throw new WorkshopError(405, '不支持此操作')
   }
   if (!hash) throw new WorkshopError(401, '请使用此设备的管理凭据')
-  return save(request, env, id, hash)
+  return save(request, env, id, gameId, hash)
 }
 
 export async function workshop(request: Request, env: WorkshopEnv): Promise<Response> {

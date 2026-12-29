@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { act, createGame, selectPack, syncGame, viewGame, type GameState } from '../server/games/headwords/index.ts'
 import { dealWords, matchesWord } from '../server/games/headwords/words.ts'
-import { decks, type Deck, type GameAction, type Player } from '../shared/protocol.ts'
+import { decks, type Deck, type GameAction } from '../shared/games/headwords.ts'
+import type { Player } from '../shared/protocol.ts'
 import type { PackDetail } from '../shared/workshop.ts'
 
 function seats(count = 3, offline: string[] = []): Player[] {

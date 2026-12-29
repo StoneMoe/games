@@ -27,6 +27,7 @@ pnpm exec openspec status --change add-room-spectators
 | `pnpm ui` | 在第二个终端启动 Vite 热更新，代理 API 和 WebSocket 到 8787。 |
 | `pnpm run check` | 检查 Vue 和 Worker 的 TypeScript 类型。 |
 | `pnpm test` | 使用 Node 内置测试框架验证名片、游戏规则、工坊权限和审核流程。测试数据库使用内存 SQLite。 |
+| `pnpm run test:physics` | 用 Three.js 和 Rapier 验证水中套圈的喷流、碰撞、穿柱计分与重力转换。 |
 | `pnpm run test:rooms` | 连接已启动的服务，运行两个游戏的双人和三人 WebSocket 对局。 |
 | `pnpm build` | 生成前端静态文件。可刷新 8787 查看，或用 `pnpm exec wrangler deploy --dry-run` 检查打包结果与绑定。 |
 
@@ -41,13 +42,19 @@ pnpm exec openspec status --change add-room-spectators
 
 ## 添加新游戏
 
-先为新游戏定义独立的规则和场景。所有游戏共用[联机房间](../openspec/specs/multiplayer-rooms/spec.md)的生命周期、身份和版本控制。
+先为新游戏定义规则和场景，在 [shared/catalog.ts](../shared/catalog.ts) 中声明稳定的游戏 ID、模式、人数、分类、时长和工坊内容类型，在 [client/games.ts](../client/games.ts) 中注册封面和玩法说明。
+
+单机游戏使用 `mode: 'solo'`。参考[水中套圈组件](../client/games/Waterfever.vue)，在同一页面复用玩家名片、顶部导航和规则窗口。进入游戏后动态加载大型资源，退出时释放渲染器、事件监听、音效和传感器。
+
+联机游戏使用 `mode: 'room'`，共用[联机房间](../openspec/specs/multiplayer-rooms/spec.md)的生命周期、身份和版本控制。创建房间时必须在请求体中传入联机游戏的 `gameId`。
 
 | 模块 | 扩展方式 |
 | --- | --- |
-| 游戏目录 | 在 [shared/catalog.ts](../shared/catalog.ts) 增加稳定的游戏 ID、人数、分类、时长和工坊内容类型。大厅按目录渲染卡片。 |
 | 消息协议 | 在 [shared/games/](../shared/games/) 定义视图和操作，在 [shared/protocol.ts](../shared/protocol.ts) 的 `GameProtocols` 中注册。 |
 | 服务端规则 | 在 `server/games/<游戏 ID>/` 实现 `createGame`、`act`、`syncGame` 和 `viewGame`，按需实现 `selectPack`。在 [server/registry.ts](../server/registry.ts) 注册。状态须能序列化，`viewGame` 只返回当前座位有权看到的数据。 |
 | 界面 | 在 [client/games/](../client/games/) 添加棋盘组件，在 [client/games.ts](../client/games.ts) 注册组件、插画和规则。复用 [client/socket.ts](../client/socket.ts) 的会话、重连和邀请链接。 |
-| 创意工坊 | `workshop_items` 用 `game_id` 和 `kind` 区分内容，`payload` 保存 JSON。词包类游戏可复用现有编辑器、API 和数据表。地图等新类型还需增加协议、编辑器、服务端校验和载入逻辑。 |
 | 测试 | 参考[猜词规则测试](../tests/game.test.ts)和[德州联机测试](../tests/poker-rooms.test.ts)，覆盖规则、断线、不同座位的视角和完整对局。 |
+
+### 工坊分区
+
+在游戏目录中用 `kind: null` 关闭创作，或用 `kind: 'word-pack'` 启用词包。所有工坊接口都必须指定 `gameId` 查询参数，如 `/api/workshop/packs?gameId=headwords`。分享链接使用 `?game=headwords&pack=<词包 ID>`。D1 按 `game_id` 分别保存作品和发布设置。若要支持地图等新内容类型，需补充协议、编辑器、服务端校验和游戏载入逻辑。

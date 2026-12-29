@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import {
-  ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, EyeOff, Inbox, KeyRound,
+  ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, EyeOff, Gamepad2, Inbox, KeyRound,
   LogOut, RefreshCw, Search, ShieldCheck, Undo2, Zap,
 } from '@lucide/vue'
-import { catalog } from '../shared/catalog'
+import { catalog, workshopGames, type PackGameId } from '../shared/catalog'
 import {
   statusText, type PackDetail, type PackList, type PackStatus, type ReviewAction, type WorkshopSettings,
 } from '../shared/workshop'
 import Modal from './Modal.vue'
 import { notify } from './socket'
 
-const emit = defineEmits<{ back: [] }>()
+const props = defineProps<{ gameId: PackGameId }>()
+const emit = defineEmits<{ back: []; select: [game: PackGameId] }>()
 const admin = '/api/workshop/admin'
 const pass = ref<HTMLInputElement>()
+const authenticated = ref(false)
 const settings = ref<WorkshopSettings>()
 const busy = ref(false)
 const error = ref('')
@@ -39,14 +41,12 @@ const actions = { approve: '批准发布', reject: '退回修改', hide: '下架
 
 // Keep the credential out of reactive state, URLs, persistent storage and public requests.
 let secret = ''
-let session = new AbortController()
+let scope = new AbortController()
 let round = 0
 let debounce = 0
-function logout() {
-  secret = ''
-  if (pass.value) pass.value.value = ''
-  session.abort()
-  session = new AbortController()
+function resetGame() {
+  scope.abort()
+  scope = new AbortController()
   round++
   window.clearTimeout(debounce)
   busy.value = loading.value = false
@@ -56,6 +56,17 @@ function logout() {
   page.value = 1
   list.value = { items: [], total: 0 }
 }
+function logout() {
+  secret = ''
+  if (pass.value) pass.value.value = ''
+  authenticated.value = false
+  resetGame()
+}
+watch(() => props.gameId, () => {
+  if (!authenticated.value) return logout()
+  resetGame()
+  loadSettings()
+}, { flush: 'sync' })
 window.addEventListener('pagehide', logout)
 onUnmounted(() => {
   window.removeEventListener('pagehide', logout)
@@ -63,16 +74,21 @@ onUnmounted(() => {
 })
 
 async function request<T>(url: string, method = 'GET', body?: object): Promise<T> {
+  const current = scope
+  const endpoint = new URL(url, location.origin)
+  endpoint.searchParams.set('gameId', props.gameId)
+  const privateRequest = url.startsWith(admin + '/')
   const headers = new Headers()
-  if (url.startsWith(admin + '/')) headers.set('X-Workshop-Admin', secret)
+  if (privateRequest) headers.set('X-Workshop-Admin', secret)
   if (body) headers.set('Content-Type', 'application/json')
-  const response = await fetch(url, {
+  const response = await fetch(endpoint, {
     method, headers, body: body && JSON.stringify(body), cache: 'no-store', redirect: 'error',
-    signal: AbortSignal.any([session.signal, AbortSignal.timeout(12000)]),
+    signal: AbortSignal.any([current.signal, AbortSignal.timeout(12000)]),
   })
   const data = await response.json()
+  current.signal.throwIfAborted()
   if (!response.ok) {
-    if (response.status === 401) {
+    if (privateRequest && response.status === 401) {
       logout()
       error.value = '管理员口令无效，请重新输入。'
     }
@@ -83,14 +99,21 @@ async function request<T>(url: string, method = 'GET', body?: object): Promise<T
 function explain(e: unknown) {
   return e instanceof Error && /[\u4e00-\u9fa5]/.test(e.message) ? e.message : '连接失败，请稍后重试。'
 }
-async function run(task: () => Promise<void>) {
+async function run<T>(url: string, apply: (data: T) => void, method = 'GET', body?: object) {
   if (busy.value) return
   busy.value = true
   error.value = ''
-  const current = session
-  try { await task() }
-  catch (e) { if (current === session) error.value = explain(e) }
-  finally { if (current === session) busy.value = false }
+  const current = scope
+  try {
+    const data = await request<T>(url, method, body)
+    if (current === scope) apply(data)
+  } catch (e) {
+    if (current !== scope) return
+    if (!authenticated.value) secret = ''
+    error.value = explain(e)
+  } finally {
+    if (current === scope) busy.value = false
+  }
 }
 function login() {
   const input = pass.value
@@ -102,26 +125,27 @@ function login() {
     return
   }
   secret = token
-  void run(async () => {
-    try {
-      settings.value = await request<WorkshopSettings>(admin + '/settings')
-    } finally {
-      if (!settings.value) secret = ''
-    }
+  loadSettings()
+}
+function loadSettings() {
+  void run<WorkshopSettings>(admin + '/settings', data => {
+    authenticated.value = true
+    settings.value = data
     void refresh()
   })
 }
 function toggle(key: keyof WorkshopSettings) {
   const previous = settings.value
   if (!previous) return
-  void run(async () => {
-    const next = { ...previous, [key]: !previous[key] }
-    settings.value = await request<WorkshopSettings>(admin + '/settings', 'PUT', next)
-    notify('发布设置已更新')
-  })
+  const next = { ...previous, [key]: !previous[key] }
+  void run<WorkshopSettings>(admin + '/settings', data => {
+    settings.value = data
+    notify(catalog[props.gameId].title + '的发布设置已更新')
+  }, 'PUT', next)
 }
 async function refresh(target = page.value) {
   window.clearTimeout(debounce)
+  if (!settings.value) return
   const id = ++round
   loading.value = true
   listError.value = ''
@@ -130,6 +154,7 @@ async function refresh(target = page.value) {
   try {
     const data = await request<PackList>(admin + '/packs?' + params)
     if (id !== round) return
+    if (data.items.some(item => item.gameId !== props.gameId)) throw new Error('词包与当前游戏不符，请重新加载。')
     const lastPage = Math.max(1, Math.ceil(data.total / pageSize))
     if (target > lastPage) return void refresh(lastPage)
     page.value = target
@@ -146,8 +171,9 @@ function search() {
   debounce = window.setTimeout(() => refresh(1), 300)
 }
 function openPack(id: string) {
-  void run(async () => {
-    detail.value = await request<PackDetail>(admin + '/packs/' + encodeURIComponent(id))
+  void run<PackDetail>(admin + '/packs/' + encodeURIComponent(id), item => {
+    if (item.gameId !== props.gameId || item.id !== id) throw new Error('请刷新当前游戏的词包列表。')
+    detail.value = item
     live.value = decision.value = undefined
     reason.value = ''
   })
@@ -164,23 +190,23 @@ function compare() {
     live.value = undefined
     return
   }
-  void run(async () => {
-    live.value = await request<PackDetail>('/api/workshop/packs/' + encodeURIComponent(item.id))
+  void run<PackDetail>('/api/workshop/packs/' + encodeURIComponent(item.id), data => {
+    if (data.gameId !== props.gameId || data.id !== item.id) throw new Error('词包与当前游戏不符，请重新加载。')
+    live.value = data
   })
 }
 function review() {
   const item = detail.value
   const action = decision.value
-  if (!item || !action || live.value || (action === 'reject' && !reason.value.trim())) return
+  if (!item || item.gameId !== props.gameId || !action || live.value || (action === 'reject' && !reason.value.trim())) return
   const body: ReviewAction = { action, revision: item.revision }
   if (action !== 'approve' && reason.value.trim()) body.reason = reason.value.trim()
-  void run(async () => {
-    await request(admin + '/packs/' + encodeURIComponent(item.id), 'POST', body)
+  void run(admin + '/packs/' + encodeURIComponent(item.id), () => {
     notify({ approve: '词包已发布', reject: '词包已退回', hide: '词包已下架' }[action])
     detail.value = decision.value = undefined
     reason.value = ''
     void refresh()
-  })
+  }, 'POST', body)
 }
 </script>
 
@@ -188,13 +214,13 @@ function review() {
   <main class="shell">
     <div class="row spread">
       <button class="link" @click="logout(); emit('back')"><ArrowLeft/>返回创意工坊</button>
-      <button v-if="settings" class="link" @click="logout"><LogOut/>退出管理</button>
+      <button v-if="authenticated" class="link" @click="logout"><LogOut/>退出管理</button>
     </div>
-    <form v-if="!settings" class="paper access" autocomplete="off" @submit.prevent="login">
+    <form v-if="!authenticated" class="paper access" autocomplete="off" @submit.prevent="login">
       <span class="tape"></span>
       <ShieldCheck class="shield" aria-hidden="true"/>
       <h1>发布管理</h1>
-      <p class="muted">审核创意工坊的词包，管理投稿和发布权限。</p>
+      <p class="muted">登录后管理「{{catalog[gameId].title}}」的投稿与发布。</p>
       <label for="admin-pass">管理员口令</label>
       <div class="field"><KeyRound/>
         <input id="admin-pass" ref="pass" type="password" required autocomplete="off" placeholder="请输入管理员口令" :disabled="busy"/>
@@ -204,8 +230,21 @@ function review() {
       <p class="muted">口令仅在当前页面使用，刷新或退出后需重新输入。</p>
     </form>
     <template v-else>
-      <h1>发布管理</h1>
-      <section class="paper options" aria-label="发布设置">
+      <div class="row heading">
+        <h1>发布管理</h1>
+        <div v-if="workshopGames.length > 1" class="row switch games" role="group" aria-label="切换管理的游戏">
+          <button v-for="game in workshopGames" :key="game" :aria-pressed="gameId===game"
+            :class="{on:gameId===game}" :disabled="busy && !!settings" @click="emit('select', game)">
+            {{catalog[game].title}}
+          </button>
+        </div>
+        <span v-else class="row game"><Gamepad2 aria-hidden="true"/>{{catalog[gameId].title}}</span>
+      </div>
+      <p v-if="!settings && busy" role="status">正在读取「{{catalog[gameId].title}}」的发布设置…</p>
+      <p v-else-if="!settings" role="alert">{{error}}<button class="link" @click="loadSettings">重试</button></p>
+    </template>
+    <template v-if="settings">
+      <section class="paper options" :aria-label="catalog[gameId].title+'的发布设置'">
         <button v-for="t in toggles" :key="t.key" role="switch" :aria-label="t.title" :aria-checked="settings[t.key]"
           :disabled="busy" @click="toggle(t.key)">
           <span class="tile"><component :is="t.icon"/></span>
@@ -273,7 +312,7 @@ function review() {
         <button class="link" :disabled="busy" @click="openPack(detail.id)">重新读取词包</button>
       </div>
       <form v-if="decision" @submit.prevent="review">
-        <p v-if="decision==='approve'">确认将这份词包公开到创意工坊吗？</p>
+        <p v-if="decision==='approve'">确认将这份词包发布到「{{catalog[gameId].title}}」的创意工坊吗？</p>
         <template v-else>
           <p class="muted" v-if="decision==='hide'">下架后，玩家将无法在工坊查看或选用这份词包。</p>
           <p class="muted" v-else-if="detail.publishedRevision != null">本次只退回最新投稿，旧版继续公开。</p>
@@ -299,9 +338,11 @@ function review() {
 </template>
 
 <style scoped>
-h1{margin:10px 0 25px}
+.heading{margin:10px 0 25px;flex-wrap:wrap;gap:14px}
+.games{max-width:100%;flex-wrap:wrap}
+.game{gap:7px;border:2px solid;background:var(--mint);border-radius:30px;padding:5px 13px;font-weight:800}
 .access{position:relative;max-width:460px;margin:clamp(40px,8vh,90px) auto;padding:36px;text-align:center}
-.access h1{font-size:30px;margin-bottom:8px}
+.access h1{font-size:30px;margin:10px 0 8px}
 .access .shield{width:74px;height:74px;stroke-width:1.9;fill:var(--mint);transform:rotate(-8deg);filter:drop-shadow(3px 3px var(--ink));margin:auto}
 .access label{text-align:left;margin-top:28px}
 .access .btn{margin:24px 0 18px}

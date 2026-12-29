@@ -1,5 +1,5 @@
 {
-  "name": "boardgames",
+  "name": "games",
   "private": true,
   "packageManager": "pnpm@11.25.0",
   "type": "module",
@@ -8,21 +8,25 @@
     "ui": "vite --host 127.0.0.1",
     "build": "vite build",
     "check": "vue-tsc --noEmit && tsc -p tsconfig.worker.json",
-    "test": "node --test tests/profile.test.ts tests/game.test.ts tests/workshop.test.ts tests/hands.test.ts tests/holdem.test.ts",
+    "test": "node --test tests/profile.test.ts tests/game.test.ts tests/workshop.test.ts tests/hands.test.ts tests/holdem.test.ts tests/waterfever.test.ts",
     "test:rooms": "node --test tests/rooms.test.ts tests/poker-rooms.test.ts",
+    "test:physics": "node tests/waterfever-physics.ts",
     "spec:list": "openspec list --specs",
     "spec:check": "openspec validate --all --strict --no-interactive",
-    "verify": "pnpm run spec:check && pnpm run check && pnpm run test && pnpm run build && wrangler deploy --dry-run",
+    "verify": "pnpm run spec:check && pnpm run check && pnpm run test && pnpm run test:physics && pnpm run build && wrangler deploy --dry-run",
     "deploy": "pnpm run verify && wrangler deploy"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@lucide/vue": "^1.96.0",
+    "three": "0.186.1",
     "vue": "^3.5.48"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
     "@fission-ai/openspec": "2.4.2",
     "@types/node": "^24.19.5",
+    "@types/three": "0.186.0",
     "@vitejs/plugin-vue": "^6.1.2",
     "typescript": "~5.9.3",
     "vite": "^8.4.6",

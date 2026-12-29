@@ -19,7 +19,9 @@ if (!key) {
 }
 async function api<T>(path: string, method='GET', data?: object): Promise<T> {
   try {
-    const res = await fetch(endpoint + path, {
+    const url = new URL(endpoint + path, location.origin)
+    url.searchParams.set('gameId', props.gameId)
+    const res = await fetch(url, {
       method, body: data && JSON.stringify(data), signal: AbortSignal.timeout(12000), redirect: 'error',
       headers: { ...(path.startsWith('/packs') ? { Authorization: 'Bearer ' + key } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) },
     })
@@ -69,7 +71,7 @@ async function refresh() {
   loading.value = true
   loadError.value = ''
   const params = new URLSearchParams({
-    gameId:props.gameId, kind:catalog[props.gameId].kind, q:search.value, mine:mine.value ? '1':'0',
+    kind:catalog[props.gameId].kind, q:search.value, mine:mine.value ? '1':'0',
     page:String(page.value), limit:String(pageSize),
   })
   try {
@@ -116,7 +118,10 @@ async function preview(id: string, latest=false) {
     }
     peek.value = false
     deleting.value = false
-  } catch(e) { notify((e as Error).message) }
+  } catch(e) {
+    notify((e as Error).message)
+    if (props.packId && !detail.value) emit('closePack')
+  }
   finally { busy.value = false }
 }
 function graphic(item: PackSummary) {
@@ -125,14 +130,13 @@ function graphic(item: PackSummary) {
   return {icon: [Palette,CookingPot,Rocket,School,BookOpen,Star][i], color:['#ffa8b0','#ffbc80','#bdb3ff','#83dfbf','#a2dfff','#ffe378'][i]}
 }
 function close() {
-  if (busy.value) return
+  if (!busy.value) clearDetail()
+}
+function clearDetail() {
   detail.value = undefined
   deleting.value = false
   editing.value = false
-  if (props.packId) {
-    emit('closePack')
-    history.replaceState(null,'','/?workshop=1')
-  }
+  if (props.packId) emit('closePack')
 }
 
 const draft = reactive({title:'',author:'',description:'',text:''})
@@ -203,8 +207,7 @@ async function remove() {
   try {
     await api('/packs/'+item.id+'?revision='+item.revision,'DELETE')
     localStorage.removeItem(draftKey())
-    detail.value = undefined
-    deleting.value = false
+    clearDetail()
     notify('词包已删除')
     await refresh()
   } catch(e) { notify((e as Error).message) }
@@ -214,12 +217,12 @@ async function remove() {
 
 <template>
   <div class="row spread">
-    <button class="link back" @click="emit('back')"><ArrowLeft/>返回{{inRoom ? '房间' : '游戏大厅'}}</button>
+    <button class="link back" @click="emit('back')"><ArrowLeft/>返回{{inRoom ? '房间' : '创意工坊'}}</button>
     <button v-if="!inRoom" class="link back" @click="emit('publish')"><ShieldCheck/>发布管理</button>
   </div>
   <div class="row spread title-row">
     <div>
-      <h1>创意工坊</h1>
+      <h1>{{catalog[gameId].title}}<span class="section-label">词包</span></h1>
       <p v-if="policy" class="muted policy">
         {{ !policy.accepting ? '暂停接收新词包，已有作品仍可编辑' : policy.autoApprove ? '新词包提交后自动公开' : '新词包审核通过后公开' }}
       </p>
@@ -313,7 +316,7 @@ async function remove() {
     <button class="link see" @click="peek=!peek"><EyeOff v-if="peek"/><Eye v-else/>{{peek?'收起词条':'预览词条（可能剧透）'}}</button>
     <div v-if="peek" class="word-list"><span v-for="w in detail.words" :key="w">{{w}}</span></div>
     <div class="row spread pack-actions">
-      <button v-if="isLive" class="link" @click="copyLink(shareLink('pack',detail.id))"><Share2/>复制链接</button>
+      <button v-if="isLive" class="link" @click="copyLink(shareLink('pack',detail.id,detail.gameId))"><Share2/>复制链接</button>
       <button v-if="detail.mine && !detail.status" class="link" :disabled="busy" @click="preview(detail.id,true)"><Pencil/>管理作品</button>
       <div v-else-if="detail.mine" class="row">
         <button class="link" :disabled="busy" @click="edit"><Pencil/>编辑</button>
@@ -331,6 +334,7 @@ async function remove() {
 
 <style scoped>
 .title-row { margin: 10px 0 26px }
+.section-label {font-size:.48em;vertical-align:middle;display:inline-block;margin-left:10px;border:2px solid;border-radius:9px;padding:2px 7px;background:var(--mint);transform:rotate(-4deg)}
 .policy {margin-top:6px}
 .back {color:var(--gray)}
 .badge {display:inline-block;border-radius:30px;padding:4px 11px;font-size:13px;font-weight:800;background:#eae5da}

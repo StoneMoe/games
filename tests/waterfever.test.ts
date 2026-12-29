@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Round } from '../client/games/waterfever/round.ts'
+
+test('水中套圈 · 先结算第 4 环再开启 FEVER，连击最多四倍', () => {
+  const round = new Round(12)
+  assert.equal(round.remaining, 90)
+  assert.equal(round.multiplier, 1)
+  assert.equal(round.catchRing(250), 250)
+  assert.equal(round.catchRing(100), 200)
+  assert.equal(round.catchRing(150), 450)
+  assert.equal(round.energy, 3)
+  assert.equal(round.catchRing(100), 400)
+  assert.equal(round.feverRemaining, 12)
+  assert.equal(round.energy, 0)
+  assert.equal(round.catchRing(100), 800)
+  assert.equal(round.score, 2100)
+  assert.equal(round.combo, 5)
+  assert.equal(round.multiplier, 8)
+})
+
+test('水中套圈 · 8 秒时断连，FEVER 在 12 秒时结束', () => {
+  const round = new Round(12)
+  for (let i = 0; i < 4; i++) round.catchRing(100)
+  round.advance(7.5)
+  assert.equal(round.combo, 4)
+  round.advance(0.5)
+  assert.equal(round.combo, 0)
+  assert.equal(round.feverRemaining, 4)
+  assert.equal(round.catchRing(150), 300)
+  round.advance(4)
+  assert.equal(round.catchRing(100), 200)
+  assert.equal(round.feverRemaining, 0)
+  round.catchRing(100)
+  round.catchRing(100)
+  assert.equal(round.feverRemaining, 12)
+})
+
+test('水中套圈 · 集齐 12 环只奖励一次，超时后不能得分', () => {
+  const complete = new Round(12)
+  complete.advance(10)
+  for (let i = 0; i < 12; i++) complete.catchRing(100)
+  assert.equal(complete.jackpot, true)
+  assert.equal(complete.score, 1000 + 8 * 800 + 3000)
+  complete.advance(20)
+  assert.equal(complete.remaining, 80)
+  assert.equal(complete.catchRing(100), 0)
+  assert.equal(complete.caught, 12)
+
+  const timed = new Round(12)
+  timed.catchRing(250)
+  timed.advance(91)
+  assert.equal(timed.remaining, 0)
+  assert.equal(timed.catchRing(100), 0)
+  assert.equal(timed.score, 250)
+  assert.equal(timed.jackpot, false)
+})

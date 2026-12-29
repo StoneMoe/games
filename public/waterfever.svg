@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 410" fill="none" stroke="#252328" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="spark" d="M0-20Q3-4 16 0 3 3 0 20-3 4-16 0-3-3 0-20Z" fill="#ffd643" stroke-width="3.8"/>
+    <g id="bubble" stroke-width="3.6">
+      <circle r="15" fill="#a8faff"/>
+      <path d="M-9 0q1-7 8-9" stroke="#fff"/>
+    </g>
+    <g id="ring">
+      <ellipse rx="20" ry="11.5" stroke-width="12"/>
+      <ellipse rx="20" ry="11.5" stroke="currentColor" stroke-width="6.5"/>
+      <path d="M-15-7q4-3 12-4" stroke="#fff" stroke-width="2.7"/>
+    </g>
+    <g id="pole" stroke-width="3.6">
+      <rect x="-27" y="-4" width="54" height="10" rx="5" fill="#384c73"/>
+      <ellipse cy="-5" rx="27" ry="6" fill="#f9ffff"/>
+      <rect x="-6" y="-52" width="12" height="48" rx="6" fill="currentColor"/>
+      <path d="M-2-45v9" stroke="white" stroke-width="2.6"/>
+    </g>
+    <g id="key">
+      <circle cy="5" r="31" fill="#dc8936" stroke-width="4"/>
+      <circle cy="2" r="28" stroke-width="4"/>
+      <circle cy="-4" r="28" stroke-width="4" fill="currentColor"/>
+      <path d="M-19-9q2-11 14-14" stroke="#fff" stroke-width="5" opacity=".75"/>
+      <path d="M-8-2 0-10l8 8M0-9V7" stroke-width="5" />
+    </g>
+  </defs>
+  <ellipse cx="319" cy="376" rx="263" ry="23" fill="#eedebc" stroke="none"/>
+
+  <!-- Tabby in swimming goggles -->
+  <path d="M149 364C91 387 20 362 22 298c1-29 17-52 37-42 28 12-9 43 15 62q19 16 60 2Z" fill="#ffb548"/>
+  <path d="m27 284 24 9-27 5m4 20 25-8-20 21m19 18 11-23 2 31" fill="#eb8136" stroke="#eb8136" stroke-width="3.5"/>
+  <path d="M136 219c-54 34-62 98-33 129 32 35 174 34 212 4l-7-101q-53-58-172-32Z" fill="#ffb548"/>
+  <path d="M165 365c-8-60 18-79 55-82q72-4 71 79-47 13-126 3Z" fill="#fff2d7" stroke="none"/>
+  <path d="m127 241 22 52 19-15 18 14 19-33" fill="#ff726c"/>
+  <path d="M146 329c-38 0-57 12-49 32 8 23 92 23 88-6-2-18-22-26-39-26Z" fill="#ffbf60"/>
+  <path d="m144 373 1-12m17 11-1-11" stroke-width="4"/>
+  <g transform="translate(-6 0) translate(165 228) scale(.93) translate(-165 -228) rotate(-8 165 172)">
+    <path d="M50 149q-4-81 19-106 13-15 61 25 38-9 74 0 47-40 61-30 18 9 21 110c31 77-33 113-116 113-94 0-151-44-120-112Z" fill="#ffb548" stroke-width="6"/>
+    <path d="M65 114q3-34 12-49l32 22m119-3 28-23q11 18 13 50" fill="#ff9284" stroke-width="4"/>
+    <path d="m138 70 11 21 4-24m11 0 6 26 9-26m10 2 5 20 10-18" fill="#eb8136" stroke="#eb8136" stroke-width="4"/>
+    <path d="M49 164l19 10-24 5m1 12 23 10-20 4m240-42-21 8 23 8m0 11-22 10 19 3" stroke="#eb8136" fill="#eb8136" stroke-width="4"/>
+    <path d="M65 217c43 47 168 56 209 0-43 12-70-33-102-33-51 0-58 47-107 33Z" fill="#fff0d2" stroke="none"/>
+    <g fill="#ff8a83" stroke="none">
+      <ellipse cx="100" cy="196" rx="15" ry="8"/>
+      <ellipse cx="239" cy="196" rx="15" ry="8"/>
+    </g>
+    <path d="m68 199-47-7m49 19-33 9m233-22 30-7m-31 19 28 8" stroke-width="4"/>
+    <path d="M155 202q-1 25 15 25 14 0 14-25" fill="#ff8580" stroke-width="4.5"/>
+    <path d="M143 192q13 20 26-3 14 23 28 3" fill="#fff0d2"/>
+    <path d="M164 184q5-3 10 0l-5 5Z" fill="#252328"/>
+    <path d="M48 129q114-17 236 1v21q-126-19-237 0Z" fill="#9c8ced"/>
+    <path d="M146 134q24-12 45 0l-1 20q-20-11-44-2Z" fill="#b5a9ff"/>
+    <g fill="#b4a3ff">
+      <rect x="61" y="103" width="100" height="80" rx="35"/>
+      <rect x="177" y="103" width="100" height="80" rx="35"/>
+    </g>
+    <g fill="#aeedff" stroke-width="3.8">
+      <rect x="71" y="113" width="80" height="60" rx="26"/>
+      <rect x="187" y="113" width="80" height="60" rx="26"/>
+    </g>
+    <path d="m82 138 11-14m-5 26 20-27m90 13 10-12m-4 24 18-25" stroke="#fff" stroke-width="6"/>
+    <ellipse cx="124" cy="146" rx="10" ry="14" stroke="none" fill="#252328"/>
+    <path d="M121 141h.1" stroke="white"/>
+    <path d="m241 136-18 11 18 7" stroke-width="7"/>
+  </g>
+
+  <!-- Splash behind the toy -->
+  <path d="M515 160c37-22 42-69 73-71 26 0 17 29 2 48 17-11 34-10 37 6 4 22-28 33-48 44l-42 30Z" fill="#73dafa"/>
+  <path d="M575 116q6-12 16-13m22 38-6 1" stroke="#fff" stroke-width="5"/>
+  <use xlink:href="#bubble" x="589" y="59"/>
+  <use xlink:href="#bubble" transform="translate(616 80) scale(.55)"/>
+
+  <!-- Pocket water game -->
+  <g transform="translate(4 0) rotate(-6 426 217)">
+    <rect x="278" y="61" width="304" height="311" rx="46" fill="#ee963e" stroke-width="6"/>
+    <rect x="272" y="52" width="302" height="310" rx="46" fill="#ffda53" stroke-width="6"/>
+    <path d="M284 109q-4-45 36-45h26m13 0h6" stroke="#fff6bc" stroke-width="7"/>
+    <rect x="292" y="82" width="262" height="192" rx="29" fill="#e2a03b" stroke-width="4"/>
+    <rect x="296" y="88" width="254" height="184" rx="25" fill="#caf9ff" stroke-width="4"/>
+    <path d="M298 115q19-11 50 0 25 10 51-1 26-11 54 0 26 10 49 0 26-10 46 0v132q0 24-24 24H323q-25 0-25-24Z" fill="#6cdbf9" stroke="none"/>
+    <path d="M300 117q17-11 48 0 25 10 51-1 26-11 54 0 26 10 49 0 24-10 44 0" stroke="#fff" stroke-width="4"/>
+    <path d="M298 223q25 9 58 3c66-16 96 25 192-2v22q0 24-24 24H323q-25 0-25-24Z" fill="#52b7f5" stroke="none"/>
+    <path d="M332 263q-31-64 2-100m-8 101q-10-15-12-28m202 27q22-36 12-63m-21 64q9-15 10-32" stroke="#dcffff" stroke-width="4.5"/>
+    <g fill="#4481b7" stroke-width="3.5">
+      <path d="M314 270q3-13 7-13h15q6 0 8 13Z"/>
+      <path d="M501 270q3-13 7-13h15q6 0 8 13Z"/>
+    </g>
+    <g stroke="#f3ffff" stroke-width="3.3">
+      <circle cx="312" cy="179" r="5"/>
+      <circle cx="336" cy="194" r="7"/>
+      <circle cx="361" cy="127" r="5"/>
+      <circle cx="383" cy="157" r="7"/>
+      <circle cx="400" cy="218" r="4"/>
+      <circle cx="454" cy="139" r="4"/>
+      <circle cx="532" cy="184" r="6"/>
+      <circle cx="508" cy="239" r="4"/>
+      <circle cx="419" cy="242" r="9"/>
+      <circle cx="443" cy="223" r="4"/>
+    </g>
+    <use xlink:href="#pole" x="365" y="237" color="#86ffb5"/>
+    <use xlink:href="#pole" x="424" y="190" color="#ffdb51"/>
+    <use xlink:href="#pole" x="482" y="218" color="#b9a2ff"/>
+    <use xlink:href="#ring" transform="translate(332 151) rotate(-33)" color="#fa7284"/>
+    <use xlink:href="#ring" transform="translate(423 115) rotate(15)" color="#ae8cff"/>
+    <use xlink:href="#ring" transform="translate(508 142) rotate(32)" color="#ffdb48"/>
+    <use xlink:href="#ring" transform="translate(365 213) rotate(-6)" color="#ffdc56"/>
+    <path d="M359 194v22m12-22v22" stroke-width="3.6"/>
+    <path d="M365 194v22" stroke="#86ffb5" stroke-width="8"/>
+    <use xlink:href="#ring" transform="translate(482 189) rotate(8)" color="#ff7385"/>
+    <path d="M476 173v18m12-18v18" stroke-width="3.6"/>
+    <path d="M482 174v18" stroke="#b9a2ff" stroke-width="8"/>
+    <use xlink:href="#ring" transform="translate(457 248) rotate(-18) scale(.8)" color="#8afbb6"/>
+    <path d="m310 130 16-28m-2 18 9-14m188 137 15-25" stroke="#fff" stroke-width="6" opacity=".76"/>
+    <use xlink:href="#key" x="343" y="315" fill="#d94950" color="#ff766b"/>
+    <use xlink:href="#key" x="503" y="315" fill="#2caa91" color="#63e1ae"/>
+    <path d="M404 309v14m13-20v26m13-26v26m13-20v14" stroke="#b87534" stroke-width="6"/>
+    <path d="M321 350q22 12 42 0" stroke="#fff2ae" stroke-width="4"/>
+
+    <!-- Paws -->
+    <path d="M309 48c0-19 14-33 36-33 17 0 32 14 32 32 0 20-16 26-35 26-21 0-34-9-33-25Z" fill="#ffbf60"/>
+    <path d="m331 69 2-13m17 15 1-14" stroke-width="4"/>
+    <path d="M207 303c18-17 39-20 69-9 14 5 28 6 40 10 24 9 24 46-3 53-24 6-54-3-87-10-20-5-29-29-19-44Z" fill="#ffb548"/>
+    <path d="m231 290 9 19 9-19m7 2 8 20 8-16" fill="#eb8136" stroke="#eb8136" stroke-width="4"/>
+    <path d="m330 319-12 1m14 13-12-1" stroke-width="4"/>
+  </g>
+  <use xlink:href="#spark" transform="translate(30 62) rotate(-10)"/>
+  <use xlink:href="#spark" transform="translate(609 28) rotate(10) scale(.82)"/>
+  <use xlink:href="#spark" transform="translate(617 306) scale(.9)"/>
+  <use xlink:href="#bubble" transform="translate(21 106) scale(.65)"/>
+  <use xlink:href="#bubble" transform="translate(610 229) scale(.85)"/>
+  <path d="m128 47-9-21m29 16 6-20m105 18 10-17m-2 30 15-3" stroke-width="6"/>
+  <path d="M34 227q-13 4-9 17m435-225 5 10" stroke="#9983ef" stroke-width="8"/>
+</svg>

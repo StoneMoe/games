@@ -1,5 +1,4 @@
-import { defaultGame } from '../shared/catalog.ts'
-import { isGameId } from './registry.ts'
+import { isRoomGame } from '../shared/catalog.ts'
 import { GameRoom, identityOf } from './room.ts'
 import { workshop } from './workshop.ts'
 
@@ -42,8 +41,8 @@ async function createRoom(request: Request, env: Env, key: string) {
   }
   const owner = identityOf(input)
   if (!owner) return error('请填写 1 到 10 个字的昵称并选择头像')
-  const { gameId = defaultGame } = input as { gameId?: unknown }
-  if (!isGameId(gameId)) return error('找不到这个游戏')
+  const { gameId } = input as { gameId?: unknown }
+  if (!isRoomGame(gameId)) return error('该游戏不支持联机房间')
 
   // Reserve both the number and host seat in one DO operation. Only retry collisions.
   for (let attempt = 0; attempt < 5; attempt++) {

@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import type { ClientMessage, GameAction, Identity, RoomView, ServerMessage } from '../shared/protocol.ts'
+import type { ClientMessage, Identity, RoomView, ServerMessage } from '../shared/protocol.ts'
+import type { GameAction } from '../shared/games/headwords.ts'
 import type { PackDetail, PackInput, WorkshopSettings } from '../shared/workshop.ts'
 
 const origin = new URL(process.env.ROOMS_URL || 'http://127.0.0.1:8787').origin
+
+test('未指定游戏或选择单机水中套圈时不分配联机房间', async () => {
+  for (const gameId of [undefined, 'waterfever']) {
+    const response = await fetch(origin + '/api/rooms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ gameId, name: '玩家', avatar: 0, token: crypto.randomUUID() }),
+      signal: AbortSignal.timeout(8000),
+    })
+    assert.equal(response.status, 400)
+    assert.equal((await response.json()).code, undefined)
+  }
+})
 
 // Register the listeners before sending each action, including actions on the other socket.
 function nextMessage(socket: WebSocket, timeoutMs = 8000): Promise<ServerMessage> {
@@ -42,7 +56,7 @@ async function createTable(t: TestContext, owner: Identity) {
   const response = await fetch(`${origin}/api/rooms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: origin },
-    body: JSON.stringify(owner),
+    body: JSON.stringify({ ...owner, gameId: 'headwords' }),
     signal: AbortSignal.timeout(8000),
   })
   const payload = await response.text()
@@ -64,7 +78,9 @@ const workshop = `${origin}/api/workshop`
 
 // Never follow redirects with credentials. Keep failures independent of headers and response bodies.
 async function request<T>(path: string, init: RequestInit = {}, expected = 200): Promise<T> {
-  const response = await fetch(workshop + path, { ...init, redirect: 'error', signal: AbortSignal.timeout(8000) })
+  const url = new URL(workshop + path)
+  url.searchParams.set('gameId', 'headwords')
+  const response = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(8000) })
   assert.equal(response.status, expected, `${init.method ?? 'GET'} ${path} 返回 HTTP ${response.status}`)
   return await response.json() as T
 }
@@ -73,7 +89,7 @@ async function builtInPack(): Promise<PackDetail> {
   // A site may have taken an individual seed pack down.
   for (const index of [1, 2, 3]) {
     const id = '00000000-0000-4000-8000-00000000000' + index
-    const response = await fetch(`${workshop}/packs/${id}`, { signal: AbortSignal.timeout(8000) })
+    const response = await fetch(`${workshop}/packs/${id}?gameId=headwords`, { signal: AbortSignal.timeout(8000) })
     if (response.status === 404) continue
     assert.equal(response.status, 200)
     return await response.json() as PackDetail

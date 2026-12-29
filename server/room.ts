@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { catalog, type GameId } from '../shared/catalog.ts'
+import { catalog, isWordPackGame, type RoomGameId } from '../shared/catalog.ts'
 import type { ClientMessage, Identity, Player, RoomView, ServerMessage } from '../shared/protocol.ts'
 import { gameFor, type GameState } from './registry.ts'
 import { loadPack } from './workshop.ts'
@@ -22,7 +22,7 @@ export function identityOf(value: unknown): Identity | null {
 
 type Seat = Identity & { id: string; offlineAt: number | null }
 type Snapshot = {
-  code: string; gameId: GameId; host: string; seats: Seat[]
+  code: string; gameId: RoomGameId; host: string; seats: Seat[]
   game: GameState; version: number; expires: number; alarm: number
 }
 type SocketState = { id: string | null; at: number; credits: number }
@@ -81,7 +81,7 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
 
   // Called via the internal binding only. The synchronous test and reservation
   // share a single turn, so two requests cannot claim the same number.
-  create(code: string, gameId: GameId, owner: Identity): boolean {
+  create(code: string, gameId: RoomGameId, owner: Identity): boolean {
     if (this.room) return false
     const host = crypto.randomUUID()
     this.room = {
@@ -216,9 +216,9 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
     const engine = gameFor(room.gameId)
     try {
       if (message.type === 'pack') {
-        if (!engine.selectPack) throw new Error('这个游戏不支持词包')
+        if (!engine.selectPack || !isWordPackGame(room.gameId)) throw new Error('这个游戏不支持词包')
         if (room.host !== id || room.game.phase !== 'waiting') throw new Error('仅房主可在等待室选择词包')
-        const pack = await loadPack(this.env.DB, message.id).catch(() => {
+        const pack = await loadPack(this.env.DB, message.id, room.gameId).catch(() => {
           throw new Error('暂时无法读取工坊，请稍后再试')
         })
         // D1 yields control to other room events. Never apply a stale selection.

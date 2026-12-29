@@ -2,7 +2,7 @@ import { ref, type Ref } from 'vue'
 
 export type Profile = { name: string; avatar: number }
 
-const key = 'boardgames.profile.v1'
+const key = 'games.profile.v1'
 
 // Match the name displayed by the room, including its Unicode code-point limit.
 export function cleanName(name: string) {

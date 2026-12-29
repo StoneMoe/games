@@ -1,8 +1,8 @@
 # 部署到 Cloudflare Workers Free
 
-[正式站点](https://game.iii.moe/) 使用 Worker `boardgames`，仅绑定自定义域名 `game.iii.moe`，已关闭 workers.dev 和预览网址。两个游戏共用 Worker 和房间服务。工坊使用亚太区 D1 数据库 `boardgames-workshop`。
+[正式站点](https://game.iii.moe/) 使用 Worker `games`，仅绑定自定义域名 `game.iii.moe`，已关闭 workers.dev 和预览网址。三款游戏共用静态资源服务。两款联机游戏使用 `games_GameRoom` 房间命名空间，水中套圈在玩家的浏览器中运行。工坊使用亚太区 D1 数据库 `games-workshop`。
 
-[wrangler.jsonc](../wrangler.jsonc) 中的 `database_id` 指向正式库，`preview_database_id` 用于保留本地开发数据。本地和正式环境的作品、审核设置及管理员口令相互独立。
+[wrangler.jsonc](../wrangler.jsonc) 中的 `database_id` 指向正式库。`pnpm dev` 在本地初始化独立的 SQLite 数据库。本地和正式环境的作品、审核设置及管理员口令相互独立。
 
 ## 本地发布面板
 
@@ -14,7 +14,7 @@
 node -e "require('node:fs').writeFileSync('.dev.vars','WORKSHOP_ADMIN_TOKEN='+require('node:crypto').randomBytes(32).toString('hex')+'\n',{flag:'wx'})"
 ```
 
-启动或重启 `pnpm dev`，打开[本地发布面板](http://127.0.0.1:8787/?publish=1)，输入等号后面的值。也可以从「创意工坊 → 发布管理」进入。默认接受新投稿并要求人工审核，开关和上线规则见[工坊发布管理](../openspec/specs/workshop-moderation/spec.md)。
+启动或重启 `pnpm dev`，打开[本地发布面板](http://127.0.0.1:8787/?publish=1)，输入等号后面的值。也可以从工坊对应的游戏分区进入「发布管理」。每个分区有独立的审核队列、收稿和自动批准开关，默认接受新投稿并要求人工审核。详见[工坊发布管理](../openspec/specs/workshop-moderation/spec.md)。
 
 ## 更新正式站点
 
@@ -24,7 +24,7 @@ node -e "require('node:fs').writeFileSync('.dev.vars','WORKSHOP_ADMIN_TOKEN='+re
 4. 首次设置或轮换正式管理口令时，运行 `pnpm exec wrangler secret put WORKSHOP_ADMIN_TOKEN`，按提示输入独立的随机口令并存入密码管理器。不要把口令写进仓库、构建变量、前端资源或网址。
 5. 在两个浏览器中测试建房、加入、猜词问答和德州发牌，或按照[联机测试说明](development.md#联机测试)设置 `ROOMS_URL` 后运行测试。用[正式发布面板](https://game.iii.moe/?publish=1)核对审核设置。
 
-若在其他 Cloudflare 账号部署副本，请先替换 Worker 名称、自定义域名、区域和限流命名空间。执行 `pnpm exec wrangler d1 create boardgames-workshop --no-update-config` 创建独立数据库，更新 `database_id` 后再迁移、部署和设置口令。
+若在其他 Cloudflare 账号部署副本，请先替换 Worker 名称、自定义域名、区域和限流命名空间。执行 `pnpm exec wrangler d1 create games-workshop --no-update-config` 创建独立数据库，更新 `database_id` 后再迁移、部署和设置口令。
 
 ## 可选的 Git 自动发布
 
@@ -32,15 +32,15 @@ node -e "require('node:fs').writeFileSync('.dev.vars','WORKSHOP_ADMIN_TOKEN='+re
 
 | 设置 | 建议值 |
 | --- | --- |
-| Worker | `boardgames` |
-| 仓库和生产分支 | [StoneMoe/boardgames](https://github.com/StoneMoe/boardgames) 的 `master` |
+| Worker | `games` |
+| 仓库和生产分支 | [StoneMoe/games](https://github.com/StoneMoe/games) 的 `master` |
 | 构建目录 | 仓库根目录 |
 | 工具版本 | Node.js 24，pnpm 版本见 [package.json](../package.json) |
 | 构建命令 | `pnpm run verify` |
 | 部署命令 | `pnpm exec wrangler deploy` |
 | 其他分支 | 关闭非生产分支部署和预览网址 |
 
-涉及 D1 结构变更时，在合并依赖新结构的代码前单独核对并应用兼容旧版本的迁移。上述命令不会自动迁移正式库。
+上述命令不会初始化正式库。首次部署前需按上文步骤执行 D1 初始化脚本。
 
 ## 免费额度与可用性
 

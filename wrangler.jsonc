@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "boardgames",
+  "name": "games",
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
@@ -20,10 +20,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "boardgames-workshop",
-      "database_id": "6065cd5b-6f0d-42b6-b00b-0740016702bf",
-      // Keep the existing local SQLite store separate from the production database.
-      "preview_database_id": "00000000-0000-0000-0000-000000000000"
+      "database_name": "games-workshop",
+      "database_id": "38f79726-138e-4c70-b7d4-c15cd1f5d5c2"
     }
   ],
   "ratelimits": [

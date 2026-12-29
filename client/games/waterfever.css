@@ -1,0 +1,166 @@
+.water-game {
+  --gap:clamp(17px,2.4vw,32px);
+  width:min(92%,1080px,calc(134dvh - 14px));margin:0 auto;
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(272px,26vw,320px);
+  grid-template-areas:"nav nav" "machine score" "machine tools" "machine hint" "machine .";
+  gap:20px var(--gap);padding:clamp(16px,3vh,32px) 0 30px;
+}
+.game-nav {grid-area:nav}
+.player {gap:8px;font-weight:850}
+.player .avatar {width:34px;height:34px;border:2px solid;border-radius:50%}
+.machine {
+  grid-area:machine;align-self:start;position:relative;padding:22px 20px 20px;border:3px solid;
+  background:#ffda57;border-radius:38px;box-shadow:inset 0 6px #fff1a4,inset 0 -8px #f3a543,6px 7px var(--ink);
+}
+.screws {position:absolute;inset:10px 23px auto;display:flex;justify-content:space-between}
+.screws i {width:8px;height:8px;border:1.6px solid;border-radius:50%;background:linear-gradient(45deg,#fff4ba 43%,var(--ink) 44% 56%,#fff4ba 57%)}
+.tank {
+  position:relative;isolation:isolate;aspect-ratio:1.37;border-radius:24px;overflow:hidden;
+  border:3px solid;background:#9eeeff;box-shadow:0 -4px #df973b,0 4px #ffef96;
+}
+.tank:after {content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 4px 0 #13415838,inset 0 -4px 0 #fff3}
+.tank.fever {box-shadow:0 0 0 5px #ff7997,0 0 28px #fff}
+.scene,.scene :deep(canvas),.effects,.overlay {position:absolute;inset:0;display:block;width:100%;height:100%}
+.effects,.banner {pointer-events:none}
+.banner {
+  position:absolute;top:14%;width:100%;text-align:center;opacity:0;color:#ffe65c;font-size:clamp(32px,5vw,60px);
+  font-style:italic;line-height:1.15;font-weight:1000;text-shadow:2px 4px var(--ink);
+  -webkit-text-stroke:4px var(--ink);paint-order:stroke fill;
+}
+.banner :deep(small) {display:block;color:white;font-size:.4em;margin-top:6px;text-shadow:1px 2px var(--ink);-webkit-text-stroke-width:3px}
+.banner.show {animation:celebrate 2.4s both}
+@keyframes celebrate {
+  0% {opacity:0;transform:scale(1.35)}
+  12%,75% {opacity:1;transform:rotate(-6deg)}
+  100% {opacity:0;transform:translateY(-12px) rotate(-6deg)}
+}
+.overlay {display:grid;place-items:center;background:#175a8666;backdrop-filter:blur(5px);z-index:1}
+.loading {display:flex;align-items:center;gap:8px;font-size:17px;font-weight:850}
+.message {position:relative;text-align:center;width:min(85%,300px);padding:24px}
+.message strong {font-size:26px;font-weight:950}
+.message p {margin:6px 0 16px;font-size:15px}
+.message button {margin:auto}
+.controls {display:flex;justify-content:space-between;align-items:center;padding:20px 3% 10px}
+.speaker {order:1;display:flex;gap:6px;align-items:center;transform:skew(-14deg)}
+.speaker i {height:25px;width:6px;border-radius:6px;background:#ad662f;box-shadow:inset 1px 2px #703818,0 2px #fff198}
+.speaker i:nth-child(even){height:34px}
+.speaker i:nth-child(3){height:43px}
+.jet {
+  background:#ff948c;display:flex;justify-content:center;align-items:center;gap:8px;
+  border:var(--line);border-radius:22px;color:var(--ink);font-size:18px;font-weight:950;
+  height:60px;width:38%;box-shadow:inset 0 5px #ffffff78,0 4px #ce5650,0 7px var(--ink);
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+}
+.jet:nth-child(2) {order:2;background:var(--mint);box-shadow:inset 0 5px #fff8,0 4px #3baf91,0 7px var(--ink)}
+.jet:disabled {opacity:.7}
+.jet:enabled:hover {filter:brightness(1.04)}
+.jet.pressed,.jet:enabled:active {transform:translateY(5px);box-shadow:inset 0 4px #0001,0 2px var(--ink)}
+.jet svg {height:24px;width:24px;stroke-width:3.5}
+kbd {font:800 14px/1 system-ui;border:2px solid;padding:4px 6px;background:#fff9;border-radius:7px}
+.scorecard {grid-area:score;position:relative;padding:25px 24px 22px;font-weight:800;font-variant-numeric:tabular-nums}
+.scorecard .row {gap:6px}
+.scorecard .tape {background:repeating-linear-gradient(120deg,#c0b1ffed 0 10px,#d3c9ffed 10px 20px)}
+.score strong {display:block;font-size:clamp(40px,4.7vw,59px);line-height:1.15;font-weight:1000;margin-top:4px}
+.best {font-size:14px}
+.best svg {fill:var(--yellow)}
+.stats {display:grid;grid-template-columns:1fr 1fr;margin:16px 0;padding:17px 0;border-block:2px dashed #d7cdbc}
+.stats>div+div {padding-left:16px;border-left:2px dashed #d7cdbc}
+.stats strong {display:block;font-size:31px;line-height:1.2;margin-top:5px}
+.stats small {font-size:16px}
+.stats .row {font-size:14px}
+.stats svg {fill:#b7eaff}
+.ring {width:18px;height:18px;background:transparent;border:3px solid var(--coral);border-radius:50%;box-shadow:0 0 0 2px,inset 0 0 0 2px;transform:rotate(-21deg) scaleY(.78);margin:0 2px}
+.urgent {color:#bf3836}
+.fever {font-weight:950;letter-spacing:.07em}
+.fever svg {fill:#ff836b}
+.fever b {font-size:13px;letter-spacing:normal}
+.factor {font-size:17px;line-height:1.3;border:2px solid;border-radius:8px;background:var(--yellow);padding:2px 10px;transform:rotate(5deg)}
+.meter {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px}
+.meter i,.cooldown {height:16px;overflow:hidden;border-radius:6px;border:2px solid;background:#eeeae2}
+.meter i.lit {background:#ff8e71}
+.cooldown {margin-top:10px}
+.cooldown i {display:block;height:100%;background:linear-gradient(90deg,#ff7068,#ffdc4c);transition:width .1s linear}
+.hot {background:#fff1c2}
+.tools {grid-area:tools;display:grid;gap:12px;margin-top:7px}
+.tools>.row {gap:12px}
+.tools button {flex:1;min-width:0;height:46px;padding:0 7px;gap:6px;font-size:15px}
+.tools button[aria-pressed=true] {background:var(--mint)}
+.tools .calibrate {flex:0 0 42px}
+.hint {grid-area:hint;min-height:42px;text-align:center;align-self:start;font-weight:750;font-size:14px;line-height:1.7}
+@media(max-height:760px) and (min-width:851px){
+  .water-game {padding-top:14px;gap:13px 24px;width:min(92%,calc(132dvh - 32px));grid-template-columns:1fr 275px}
+  .scorecard {padding:18px 19px}
+  .stats {margin:11px 0;padding:11px 0}
+  .controls {padding:14px 2% 6px}
+  .jet {height:50px;font-size:16px}
+}
+@media(max-width:850px), (max-height:615px) {
+  .water-game {
+    grid-template-areas:"nav" "score" "machine" "hint" "tools";grid-template-columns:minmax(0,1fr);
+    width:min(92%,560px);padding:14px 0 max(20px,env(safe-area-inset-bottom));gap:13px;
+  }
+  .player .avatar {width:29px;height:29px}
+  .game-nav {font-size:14px}
+  .scorecard {padding:11px 16px;display:grid;gap:9px 12px;grid-template-columns:1fr 1.4fr}
+  .scorecard .tape {display:none}
+  .score {display:flex;flex-direction:column;justify-content:center}
+  .score .row.spread>span:first-child {display:none}
+  .score strong {font-size:30px;line-height:1}
+  .best {font-size:12px}
+  .best svg,.stats svg {width:16px;height:16px}
+  .stats {border:0;padding:0;margin:0}
+  .stats>div,.stats>div+div {border-left:1.5px dashed #d7cdbc;padding-left:12px}
+  .stats strong {font-size:24px}
+  .stats small {font-size:13px}
+  .stats .row {font-size:12px;white-space:nowrap;gap:4px}
+  .ring {width:14px;height:14px}
+  .fever {grid-column:1 / -1;display:flex;align-items:center;position:relative;padding-right:49px;gap:9px;font-size:13px}
+  .fever svg {height:18px;width:18px}
+  .factor {position:absolute;right:0;top:0;font-size:13px;padding:0 6px}
+  .meter,.cooldown {margin:0;flex:1}
+  .meter i,.cooldown {height:12px}
+  .machine {border-radius:26px;padding:14px 11px 12px;box-shadow:inset 0 4px #fff1a4,inset 0 -6px #f3a543,4px 5px var(--ink)}
+  .tank {border-radius:16px;aspect-ratio:auto;height:clamp(225px,min(86vw,calc(100dvh - 412px)),408px)}
+  .screws {display:none}
+  .controls {padding:12px 1% 6px}
+  .jet {font-size:16px;gap:3px;border-radius:16px;height:50px;width:40%}
+  .speaker {gap:3px;transform:skew(-12deg) scale(.8)}
+  .speaker i {width:4px}
+  .hint {min-height:19px;line-height:1.45;font-size:13px}
+  .tools {margin:0;display:flex;gap:9px}
+  .tools .row {gap:9px;flex:1}
+  .tools .row+.row {flex:1.3}
+  .tools button {font-size:13px;height:42px;border-radius:12px;padding:0 6px;gap:3px;flex:auto}
+  .tools svg {width:17px;height:17px}
+  .tools .calibrate {flex:0 0 34px}
+  .message {padding:17px}
+  .message strong {font-size:22px}
+  .message p {font-size:13px;margin:5px 0 10px}
+  .message .btn {font-size:15px;height:41px}
+  kbd,.keyboard {display:none}
+}
+@media(max-width:410px){
+  .tools button:not(.calibrate) svg {display:none}
+  .scorecard {padding:10px 12px}
+  .stats>div,.stats>div+div {padding-left:7px}
+  .stats .row {gap:2px}
+  .jet {font-size:14px}
+}
+@media(max-width:350px){
+  .stats svg,.ring,.jet svg {display:none}
+  .tools {gap:5px}
+  .tools .row {gap:5px}
+  .tools button {font-size:12px;padding:0 3px}
+}
+@media(orientation:landscape) and (max-height:530px) and (min-width:610px){
+  .water-game {width:96%;grid-template-columns:minmax(0,1fr) 230px;grid-template-areas:"machine nav" "machine score" "machine tools" "machine hint" "machine .";gap:8px 13px;padding:8px 0 15px}
+  .tank {height:max(176px,calc(100dvh - 196px))}
+  .scorecard {padding:9px;gap:6px}
+  .scorecard .stats>div {padding-left:5px}
+  .stats svg,.ring {display:none}
+  .tools {display:grid;gap:7px}
+  .tools button {height:33px}
+  .jet {height:42px}
+  .hint {font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.banner.show {animation:none;opacity:1}}

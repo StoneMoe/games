@@ -9,25 +9,13 @@ const emit = defineEmits<{ saved: []; cancel: [] }>()
 const faces = ['橘猫', '白兔', '蓝熊', '青蛙', '小鸡', '小猪', '熊猫', '柴犬']
 const adjectives = ['迷糊的', '快乐的', '机智的', '勇敢的', '困困的', '爱笑的', '慢半拍的', '好奇的', '神秘的', '贪吃的']
 
-function initialDraft() {
-  if (profile.value) return profile.value
-  // Pre-fill the old tab's preferences, but wait for confirmation before saving.
-  try {
-    const avatar = Number(sessionStorage.getItem('avatar'))
-    return { name: sessionStorage.getItem('nickname') || '', avatar: faces[avatar] ? avatar : 0 }
-  } catch {
-    return { name: '', avatar: 0 }
-  }
-}
-
-const initial = initialDraft()
-const avatar = ref(initial.avatar)
-const name = ref(initial.name)
+const avatar = ref(profile.value?.avatar ?? 0)
+const name = ref(profile.value?.name ?? '')
 const input = ref<HTMLInputElement>()
 const error = ref('')
 const displayName = computed(() => cleanName(name.value))
 const length = computed(() => [...displayName.value].length)
-let generated = !initial.name
+let generated = !name.value
 
 function roll() {
   const possible = adjectives.map(word => word + faces[avatar.value]).filter(word => word !== name.value)

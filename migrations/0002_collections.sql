@@ -1,16 +1,16 @@
--- Built-in packs have no owner token. They can only be updated via a migration.
+-- Built-in packs have no owner token and start as public releases.
 INSERT INTO workshop_items
-  (id, game_id, kind, owner_hash, title, author, description, item_count, payload, updated_at)
+  (id, game_id, kind, owner_hash, status, title, author, description, item_count, payload, updated_at)
 VALUES
-  ('00000000-0000-4000-8000-000000000001', 'headwords', 'word-pack', 'builtin',
-   '夜市小吃', '一桌好戏', '我会被竹签串起来吗？从街头一路猜到巷尾。', 24,
+  ('00000000-0000-4000-8000-000000000001', 'headwords', 'word-pack', 'builtin', 'published',
+   '夜市小吃', 'games', '我会被竹签串起来吗？从街头一路猜到巷尾。', 24,
    '{"words":["烤冷面","臭豆腐","章鱼小丸子","糖葫芦","炸鸡排","烤鱿鱼","生煎包","手抓饼","烤红薯","冰粉","炒年糕","烤玉米","炸串","烤生蚝","酸辣粉","烤面筋","煎饼果子","糖炒栗子","关东煮","蚵仔煎","麻辣小龙虾","鸡蛋仔","双皮奶","凉皮"]}',
    unixepoch() * 1000),
-  ('00000000-0000-4000-8000-000000000002', 'headwords', 'word-pack', 'builtin',
-   '太空漫游', '一桌好戏', '倒数三声，去银河系里找一找自己。', 24,
+  ('00000000-0000-4000-8000-000000000002', 'headwords', 'word-pack', 'builtin', 'published',
+   '太空漫游', 'games', '倒数三声，去银河系里找一找自己。', 24,
    '{"words":["太阳","地球","月球","火星","木星","土星","水星","金星","银河系","流星雨","黑洞","彗星","小行星","宇航员","火箭","空间站","人造卫星","月球车","天文望远镜","太空服","飞碟","陨石","北斗七星","日食"]}',
    unixepoch() * 1000),
-  ('00000000-0000-4000-8000-000000000003', 'headwords', 'word-pack', 'builtin',
-   '校园回忆', '一桌好戏', '下课铃响了，你在操场上，还是藏在课桌里？', 24,
+  ('00000000-0000-4000-8000-000000000003', 'headwords', 'word-pack', 'builtin', 'published',
+   '校园回忆', 'games', '下课铃响了，你在操场上，还是藏在课桌里？', 24,
    '{"words":["铅笔盒","橡皮擦","三角尺","圆规","书包","作业本","粉笔","黑板擦","讲台","课桌","校服","红领巾","班主任","同桌","值日生","升旗仪式","课间操","运动会","考试卷","食堂","操场","图书馆","篮球架","毕业照"]}',
    unixepoch() * 1000);

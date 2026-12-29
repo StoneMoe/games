@@ -1,6 +1,6 @@
 import { ref, shallowRef } from 'vue'
 import type { RoomAction, Identity, RoomView, ServerMessage } from '../shared/protocol'
-import type { GameId } from '../shared/catalog'
+import type { PackGameId, RoomGameId } from '../shared/catalog'
 
 export const toast = ref('')
 let toastTimer = 0
@@ -19,10 +19,11 @@ export function uuid() {
   return [...bytes].map((v, i) => ([4,6,8,10].includes(i) ? '-' : '') + v.toString(16).padStart(2,'0')).join('')
 }
 
-export function shareLink(key: 'room' | 'pack', value: string) {
+export function shareLink(key: 'room' | 'pack', value: string, game?: PackGameId) {
   const link = new URL('/', location.origin)
   link.searchParams.set(key, value)
   if (key === 'room' && room.value) link.searchParams.set('game',room.value.gameId)
+  if (key === 'pack' && game) link.searchParams.set('game', game)
   return link.href
 }
 
@@ -147,7 +148,7 @@ export function resume() {
     connect()
   }
 }
-export async function enter(gameId: GameId, name: string, avatar: number, code?: string, pack?: string) {
+export async function enter(gameId: RoomGameId, name: string, avatar: number, code?: string, pack?: string) {
   if (!name.trim()) return notify('先起个昵称吧')
   if (connecting.value) return
   const player = { name: name.trim(), avatar, token: uuid() }
