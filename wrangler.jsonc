@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "boardgames-word-party",
+  "name": "boardgames",
   "workers_dev": false,
   "preview_urls": false,
   "routes": [

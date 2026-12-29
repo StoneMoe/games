@@ -69,7 +69,7 @@ node -e "require('node:fs').writeFileSync('.dev.vars','WORKSHOP_ADMIN_TOKEN='+re
 
 ## 部署到 Cloudflare Workers Free
 
-[正式站点](https://game.iii.moe/) 使用 Worker `boardgames-word-party`，仅绑定自定义域名 `game.iii.moe`。已关闭 workers.dev 和预览网址。工坊使用亚太区 D1 数据库 `boardgames-workshop`，`wrangler.jsonc` 中的 `database_id` 绑定正式库，`preview_database_id` 保留原本地开发数据。两个环境的作品、设置和管理员口令相互独立。
+[正式站点](https://game.iii.moe/) 使用 Worker `boardgames`，仅绑定自定义域名 `game.iii.moe`。已关闭 workers.dev 和预览网址。工坊使用亚太区 D1 数据库 `boardgames-workshop`，`wrangler.jsonc` 中的 `database_id` 绑定正式库，`preview_database_id` 保留原本地开发数据。两个环境的作品、设置和管理员口令相互独立。
 
 正式环境的管理口令保存在 Cloudflare Worker Secret 中。首次配置或轮换时，执行 `pnpm exec wrangler secret put WORKSHOP_ADMIN_TOKEN`，按提示输入独立的随机口令并保存在密码管理器中。不要把口令写入仓库、构建变量、前端资源或网址。
 
