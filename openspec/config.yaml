@@ -1,0 +1,15 @@
+schema: spec-driven
+
+context: |
+  一桌好戏是免注册的联机桌游平台，运行在 Cloudflare Workers 免费套餐上。
+  前端使用 Vue 3 和 TypeScript。每桌由独立的 SQLite Durable Object 管理，
+  通过 WebSocket 同步状态。D1 保存创意工坊内容和审核设置。
+  玩家名片、房间会话、工坊作者凭据及管理员权限相互独立。
+  用简体中文撰写正文，保留 OpenSpec 的英文结构标题及 MUST、WHEN、THEN 等关键字。
+
+rules:
+  specs:
+    - 将所有游戏共用的联机行为写入 multiplayer-rooms，将各游戏的规则写入对应游戏的规格。
+    - 涉及隐藏信息或权限时，写明各角色可见的内容和越权操作的结果。
+  tasks:
+    - 为变更的行为列出可复现的验证步骤。涉及联机时，覆盖不同座位的视角和重连。

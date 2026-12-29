@@ -10,7 +10,9 @@
     "check": "vue-tsc --noEmit && tsc -p tsconfig.worker.json",
     "test": "node --test tests/profile.test.ts tests/game.test.ts tests/workshop.test.ts tests/hands.test.ts tests/holdem.test.ts",
     "test:rooms": "node --test tests/rooms.test.ts tests/poker-rooms.test.ts",
-    "verify": "pnpm run check && pnpm run test && pnpm run build && wrangler deploy --dry-run",
+    "spec:list": "openspec list --specs",
+    "spec:check": "openspec validate --all --strict --no-interactive",
+    "verify": "pnpm run spec:check && pnpm run check && pnpm run test && pnpm run build && wrangler deploy --dry-run",
     "deploy": "pnpm run verify && wrangler deploy"
   },
   "dependencies": {
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
+    "@fission-ai/openspec": "2.4.2",
     "@types/node": "^24.19.5",
     "@vitejs/plugin-vue": "^6.1.2",
     "typescript": "~5.9.3",
