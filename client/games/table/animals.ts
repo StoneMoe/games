@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, Euler, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial, Quaternion, Vector3,
+  BufferGeometry, Color, Euler, Float32BufferAttribute, Group, MathUtils, Mesh, MeshLambertMaterial, Quaternion, Vector3,
 } from 'three'
 
 const milk = 0xfff4de
@@ -195,22 +195,35 @@ export function createAnimal(index: number, game: 'headwords' | 'holdem') {
   const root = new Group()
   const material = new MeshLambertMaterial({ vertexColors: true })
   const head = face.mesh(material)
+  // 猜词时绕脖子抬头，头部和眼睛一起转，避免下巴离开衣领。
+  const pivot = poker ? 0 : .385
+  if (pivot) {
+    head.geometry.translate(0, -pivot, 0)
+    head.position.y = pivot
+  }
   root.add(body.mesh(material), head)
   const eyesMesh = blink ? pupils.mesh(material) : null
   if (eyesMesh) {
-    eyesMesh.position.y = index === 3 ? .878 : .653
+    eyesMesh.position.y = (index === 3 ? .878 : .653) - pivot
     head.add(eyesMesh)
   }
-  function animate(seconds: number, active: boolean) {
-    const t = seconds + index * 1.93
+  let previous: number | undefined
+  let lift = 0
+  function animate(seconds: number, active: boolean, reducedMotion = false) {
+    const elapsed = seconds - (previous ?? seconds)
+    previous = seconds
+    lift = poker || reducedMotion ? Number(active)
+      : MathUtils.clamp(lift + elapsed * (active ? 2.5 : -2), 0, 1)
+    const pose = MathUtils.smoothstep(lift, 0, 1)
+    const t = (reducedMotion && !poker ? 0 : seconds) + index * 1.93
     const breath = Math.sin(t * 2.35)
-    head.position.y = breath * .011 + (active ? .025 : 0)
-    head.rotation.z = Math.sin(t * .96) * (active ? .056 : .032)
-    head.rotation.x = Math.sin(t * 1.72) * .021
+    head.position.y = pivot + breath * .011 + pose * .025
+    head.rotation.z = Math.sin(t * .96) * (.032 + pose * .024)
+    head.rotation.x = Math.sin(t * 1.72) * .021 - (poker ? 0 : pose * .23)
     head.rotation.y = Math.sin(t * .84) * .06
     if (eyesMesh) {
       const next = t % (3.05 + index * .18)
-      eyesMesh.scale.y = Math.min(1, .055 + Math.abs(next - .37) * 12)
+      eyesMesh.scale.y = reducedMotion && !poker ? 1 : Math.min(1, .055 + Math.abs(next - .37) * 12)
     }
   }
   return { root, animate }

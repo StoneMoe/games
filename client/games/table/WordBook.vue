@@ -4,7 +4,8 @@ import { BookOpen, BriefcaseBusiness, ChefHat, Check, ChevronLeft, ChevronRight,
 import type { RoomView } from '../../../shared/protocol'
 import { decks } from '../../../shared/games/headwords'
 
-const props = defineProps<{ room: RoomView<'headwords'>; locked: boolean }>()
+const props = defineProps<{ room: RoomView<'headwords'>; browsing: boolean; locked: boolean }>()
+const bookmark = defineModel<number>('bookmark', { required: true })
 const emit = defineEmits<{ close: []; guess: [index: number] }>()
 const dialog = ref<HTMLDialogElement>()
 const sections = [
@@ -14,45 +15,35 @@ const sections = [
   { title: decks.jobs, icon: BriefcaseBusiness },
 ]
 const mixed = computed(() => !props.room.pack && props.room.deck === 'mixed')
-const browsing = computed(() => props.room.turn !== props.room.me)
-const section = ref(0)
-const page = ref(0)
 const back = ref(false)
 const selected = ref<number>()
-const title = computed(() => props.room.pack?.title ?? (mixed.value ? sections[section.value].title : decks[props.room.deck]))
-// 综合词库按四个原始词库连续排列。翻页只改变切片范围，确认仍使用整本词册中的索引。
+// 书签记住词在整本词册中的位置。合上词册或旋转屏幕后仍能找到这一页。
 const count = computed(() => mixed.value ? props.room.choices.length / sections.length : props.room.choices.length)
 const size = ref(16)
+const section = computed(() => Math.floor(bookmark.value / count.value))
+const page = computed(() => Math.floor((bookmark.value % count.value) / size.value))
+const title = computed(() => props.room.pack?.title ?? (mixed.value ? sections[section.value].title : decks[props.room.deck]))
 const pageCount = computed(() => Math.ceil(count.value / size.value))
-const canBack = computed(() => page.value > 0 || section.value > 0)
-const canForward = computed(() => page.value < pageCount.value - 1 || (mixed.value && section.value < sections.length - 1))
 const start = computed(() => section.value * count.value + page.value * size.value)
-const words = computed(() => props.room.choices.slice(start.value, start.value + size.value))
+const end = computed(() => Math.min(start.value + size.value, (section.value + 1) * count.value))
+const canBack = computed(() => start.value > 0)
+const canForward = computed(() => end.value < props.room.choices.length)
+const words = computed(() => props.room.choices.slice(start.value, end.value))
 
 function resize() {
   const style = getComputedStyle(dialog.value!)
-  const first = page.value * size.value
   size.value = Number(style.getPropertyValue('--columns')) * Number(style.getPropertyValue('--rows'))
-  page.value = Math.floor(first / size.value)
 }
 function jump(index: number) {
   if (section.value === index) return
   back.value = index < section.value
-  section.value = index
-  page.value = 0
+  bookmark.value = index * count.value
 }
 async function turn(step: number) {
   if (!(step < 0 ? canBack.value : canForward.value)) return
   const focusWord = document.activeElement?.classList.contains('word')
   back.value = step < 0
-  page.value += step
-  if (page.value < 0) {
-    section.value--
-    page.value = pageCount.value - 1
-  } else if (page.value === pageCount.value) {
-    section.value++
-    page.value = 0
-  }
+  bookmark.value = back.value ? start.value - 1 : end.value
   if (focusWord) {
     await nextTick()
     dialog.value?.querySelector<HTMLButtonElement>('.leaf:not([inert]) .word')?.focus()
@@ -112,10 +103,8 @@ onBeforeUnmount(() => {
             </Transition>
           </div>
           <footer>
-            <span aria-live="polite" class="selection">
-              <template v-if="browsing">现在可以翻阅词册</template>
-              <bdi v-else-if="selected!==undefined">{{room.choices[selected]}}</bdi>
-              <template v-else>选出你头顶的词</template>
+            <span v-if="!browsing" aria-live="polite" class="selection">
+              <bdi v-if="selected!==undefined">{{room.choices[selected]}}</bdi>
             </span>
             <button class="cancel" @click="emit('close')">{{browsing?'合上词册':'取消'}}</button>
             <button v-if="!browsing" class="confirm" :disabled="locked || selected===undefined"

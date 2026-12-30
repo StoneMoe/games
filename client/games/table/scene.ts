@@ -178,12 +178,15 @@ export function createTable(canvas: HTMLCanvasElement, initial: RoomView, select
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
-    camera.aspect = w / h
+    // 让出常驻名单的宽度，光轴对准剩余空间的中心，仍用完整画布接收拖动和点选。
+    const rail = poker ? 0 : parseFloat(getComputedStyle(canvas).getPropertyValue('--rail'))
+    camera.setViewOffset(w - rail, h, -rail, 0, w, h)
     narrow = camera.aspect < 1
     const cramped = h < 500
     // 竖屏保留近景手牌空间，不用超广角强行塞入全部座位。
     camera.position.set(0, narrow ? 2.54 : 2.32, narrow ? 4.67 : 4.5)
     camera.fov = narrow ? MathUtils.clamp(63 / camera.aspect ** .16, 62, 78) : MathUtils.clamp(51 / camera.aspect ** .09, 45, 52)
+    if (rail && !narrow) camera.fov = Math.max(camera.fov, MathUtils.radToDeg(2 * Math.atan(.71 / camera.aspect)))
     aim = Math.atan2(camera.position.y - (narrow ? .28 : cramped ? .44 : .57), camera.position.z)
     handLevel = narrow ? h < 670 ? .151 : .176 : cramped ? .25 : .286
     camera.updateProjectionMatrix()
@@ -220,7 +223,7 @@ export function createTable(canvas: HTMLCanvasElement, initial: RoomView, select
     camera.rotation.set(-aim + pitch, -yaw, 0, 'YXZ')
     hold()
     const angle = reduced ? .35 : now / 1000
-    for (const [id, animate] of actors) animate?.(angle, id === room.turn)
+    for (const [id, animate] of actors) animate?.(angle, id === room.turn, reduced)
     const age = reduced ? 1 : (now - began) / 1000
     for (const motion of motions) motion(age)
     if (age >= 1) motions = []

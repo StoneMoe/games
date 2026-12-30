@@ -71,7 +71,7 @@ test('只有当前玩家可以选词，拒绝放弃轮次、下标越界与文�
   assert.throws(() => move(game, { type: 'ask', text: '问题' } as unknown as GameAction))
   assert.throws(() => move(game, { type: 'answer', answer: 'yes' } as unknown as GameAction))
   assert.equal(game.turn, 'a')
-  assert.deepEqual(game.history, [])
+  assert.equal(game.lastGuess, null)
 })
 
 test('猜错换人，猜对上榜并跳过其轮次，所有人猜中才结束', () => {
@@ -79,15 +79,18 @@ test('猜错换人，猜对上榜并跳过其轮次，所有人猜中才结束',
   const game = start(2)
   const wrong = guess(game, 'a', game.words.b, roster)
   assert.equal(wrong.turn, 'b')
-  assert.deepEqual(wrong.history, [{ id: 1, playerId: 'a', text: game.words.b, result: 'wrong' }])
+  assert.deepEqual(wrong.lastGuess, { id: 1, playerId: 'a', correct: false })
   assert.ok(!viewGame(wrong, 'a').words.a)
   const first = guess(wrong, 'b', game.words.b, roster)
   assert.equal(first.phase, 'playing')
   assert.equal(first.turn, 'a')
+  assert.deepEqual(first.lastGuess, { id: 2, playerId: 'b', correct: true })
   assert.equal(viewGame(first, 'b').words.b, game.words.b)
   const again = guess(first, 'a', game.words.b, roster)
   assert.equal(again.turn, 'a')
-  const finished = guess(again, 'a', game.words.a, roster)
+  const retry = guess(again, 'a', game.words.b, roster)
+  assert.deepEqual(retry.lastGuess, { id: 4, playerId: 'a', correct: false })
+  const finished = guess(retry, 'a', game.words.a, roster)
   assert.equal(finished.phase, 'finished')
   assert.equal(finished.turn, null)
   assert.deepEqual(finished.solved, ['b', 'a'])
@@ -148,13 +151,29 @@ test('只剩离线玩家未猜中时等待，任一位重连即可继续', () =>
   assert.equal(syncGame(second, seats(4, ['c'])).turn, 'd')
 })
 
-test('最近 80 条历史的序号保持递增', () => {
-  let game = start()
-  const wrong = game.choices.find(word => !Object.values(game.words).includes(word))!
-  for (let i = 0; i < 101; i++) game = guess(game, game.turn!, wrong)
-  assert.equal(game.history.length, 80)
-  assert.equal(game.history[0].id, 22)
-  assert.equal(game.history.at(-1)?.id, 101)
+test('已上榜玩家离座不改变其他名次，等待室保留排名到下一局开局', () => {
+  const game = start()
+  const miss = guess(game, 'a', game.words.b)
+  const first = guess(miss, 'b', game.words.b)
+  const present = seats().filter(p => p.id !== 'b')
+  const left = syncGame(first, present)
+  const second = guess(left, 'c', game.words.c, present)
+  assert.deepEqual(second.solved, ['b', 'c'])
+  const finished = guess(second, 'a', game.words.a, present)
+  const remaining = syncGame(finished, seats(1))
+  const lobby = move(remaining, { type: 'reset' }, 'a', seats(1))
+  const joined = seats(4).filter(p => p.id === 'a' || p.id === 'd')
+  const waiting = syncGame(lobby, joined)
+  for (const { id } of joined) {
+    const view = viewGame(waiting, id)
+    assert.deepEqual(view.solved, ['b', 'c', 'a'])
+    assert.equal(view.lastGuess, null)
+    assert.deepEqual(view.words, {})
+  }
+  const next = move(waiting, { type: 'start' }, 'a', joined)
+  assert.deepEqual(next.solved, [])
+  assert.equal(viewGame(next, 'a').words.a, undefined)
+  assert.equal(guess(next, 'a', next.words.a, joined).lastGuess?.id, 1)
 })
 
 const pack: PackDetail = {

@@ -1,4 +1,4 @@
-import { decks, type GameAction, type GameView, type HistoryItem } from '../../../shared/games/headwords.ts'
+import { decks, type GameAction, type GameView } from '../../../shared/games/headwords.ts'
 import type { Player } from '../../../shared/protocol.ts'
 import { limits, type PackDetail } from '../../../shared/workshop.ts'
 import { dealWords, deckWords } from './words.ts'
@@ -8,16 +8,16 @@ export type GameState = GameView & { previous: string[] }
 export function createGame(): GameState {
   return {
     phase: 'waiting', deck: 'mixed', turn: null, pack: null,
-    history: [], words: {}, solved: [], previous: [], choices: [],
+    lastGuess: null, words: {}, solved: [], previous: [], choices: [],
   }
 }
 
 export function viewGame(game: GameState, me: string): GameView {
-  const { phase, deck, turn, history, solved, pack } = game
+  const { phase, deck, turn, lastGuess, solved, pack } = game
   const words = { ...game.words }
   if (phase !== 'finished' && !solved.includes(me)) delete words[me]
   const choices = phase === 'waiting' ? [] : game.choices
-  return { phase, deck, turn, history, solved, words, pack, choices }
+  return { phase, deck, turn, lastGuess, solved, words, pack, choices }
 }
 
 function normalizeWord(input: string): string {
@@ -40,8 +40,8 @@ export function selectPack(game: GameState, pack: PackDetail, actorId: string, h
 }
 
 function lobby(game: GameState): GameState {
-  const { deck, pack, choices } = game
-  return { ...createGame(), deck, pack, choices: pack ? choices : [], previous: Object.values(game.words) }
+  const { deck, pack, choices, solved } = game
+  return { ...createGame(), deck, pack, solved, choices: pack ? choices : [], previous: Object.values(game.words) }
 }
 
 function start(game: GameState, players: Player[]): GameState {
@@ -51,7 +51,7 @@ function start(game: GameState, players: Player[]): GameState {
   const choices = game.pack ? game.choices : deckWords[game.deck]
   const words = dealWords(choices, players.length, game.previous)
   return {
-    ...game, phase: 'playing', turn: players[0].id, previous: [], choices,
+    ...game, phase: 'playing', turn: players[0].id, solved: [], previous: [], choices,
     words: Object.fromEntries(players.map((p, i) => [p.id, words[i]])),
   }
 }
@@ -79,8 +79,8 @@ export function syncGame(game: GameState, players: Player[]): GameState {
   if (seats.length < 2) return lobby(game)
   const state = seats.length === order.length ? game : {
     ...game,
+    // 离座只移除词卡，保留已经取得的名次，避免后面的玩家被重新排名。
     words: Object.fromEntries(seats.map(id => [id, game.words[id]])),
-    solved: game.solved.filter(id => present.has(id)),
   }
   const online = players.filter(p => p.online || (p.id === game.turn && p.grace))
   if (!present.has(game.turn!) ||
@@ -96,13 +96,10 @@ function guess(game: GameState, index: number, playerId: string, players: Player
   if (players.filter(p => p.online).length < 2) throw new Error('请等待其他玩家上线')
   if (playerId !== game.turn) throw new Error('还没轮到你')
   if (!Number.isInteger(index) || index < 0 || index >= game.choices.length) throw new Error('请选择本局词包中的词')
-  const id = (game.history.at(-1)?.id ?? 0) + 1
-  const text = game.choices[index]
-  const correct = text === game.words[playerId]
-  const entry: HistoryItem = { id, playerId, text, result: correct ? 'correct' : 'wrong' }
-  const history = [...game.history.slice(-79), entry]
+  const correct = game.choices[index] === game.words[playerId]
+  const lastGuess = { id: (game.lastGuess?.id ?? 0) + 1, playerId, correct }
   const solved = correct ? [...game.solved, playerId] : game.solved
-  return advance({ ...game, history, solved }, players)
+  return advance({ ...game, lastGuess, solved }, players)
 }
 
 export function act(game: GameState, action: GameAction, actorId: string, host: string, players: Player[]): GameState {

@@ -18,6 +18,15 @@ function others(room: RoomView) {
   return room.players.slice(i + 1).concat(room.players.slice(0, i))
 }
 
+// 排名只影响屏幕上的名牌。房间座位和三维场景仍按原来的顺序围桌。
+export function rankedPlayers(room: RoomView<'headwords'>) {
+  const rank = (p: Player) => {
+    const i = room.solved.indexOf(p.id)
+    return i < 0 ? room.solved.length : i
+  }
+  return [...room.players].sort((a, b) => rank(a) - rank(b))
+}
+
 export function gains(room: RoomView<'holdem'>, id: string) {
   return room.results.flatMap(r => r.winners).reduce((n, w) => w.id === id ? n + w.amount : n, 0)
 }
@@ -38,11 +47,7 @@ export function seatNote(room: RoomView<'holdem'>, seat: PokerSeat) {
 function caption(room: RoomView, p: Player) {
   if (!p.online) return '暂时离线'
   if (room.phase === 'waiting') return ''
-  if (room.gameId === 'headwords') {
-    const rank = room.solved.indexOf(p.id)
-    if (rank >= 0) return '第 ' + (rank + 1) + ' 名'
-    return room.turn === p.id ? '正在猜词' : ''
-  }
+  if (room.gameId === 'headwords') return ''
   const seat = room.seats.find(s => s.id === p.id)!
   const badge = room.dealer === p.id ? 'D · ' : room.sb === p.id ? '小盲 · ' : room.bb === p.id ? '大盲 · ' : ''
   const action = seatNote(room, seat)

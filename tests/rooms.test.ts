@@ -188,7 +188,8 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
       assert.ok(room.version > version)
       assert.equal(room.turn, rooms[0].turn)
       assert.deepEqual(room.choices, rooms[0].choices)
-      assert.deepEqual(room.history, rooms[0].history)
+      assert.deepEqual(room.lastGuess, rooms[0].lastGuess)
+      assert.deepEqual(room.solved, rooms[0].solved)
       peers[index].room = room
     }
   }
@@ -227,7 +228,7 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
   assert.ok(online.players.every(p => p.online))
 
   await play(first, { type: 'guess', index: choices.indexOf(secondWord) })
-  assert.equal(second.room.history.at(-1)?.result, 'wrong')
+  assert.deepEqual(second.room.lastGuess, { id: 1, playerId: firstId, correct: false })
   assert.equal(second.room.turn, second.room.me)
   await play(second, { type: 'guess', index: choices.indexOf(secondWord) })
   assert.deepEqual(first.room.solved, [second.room.me])
@@ -243,6 +244,8 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
 
   await play(host, { type: 'reset' })
   assert.equal(guest.room.phase, 'waiting')
+  assert.deepEqual(guest.room.solved, [second.room.me, firstId])
+  assert.equal(guest.room.lastGuess, null)
 
   async function denied(actor: typeof host, id: string, reason: RegExp) {
     const update = nextMessage(actor.socket)
@@ -272,7 +275,7 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
     assert.equal(peer.room.words[peer.room.me], undefined)
     assert.equal(Object.keys(peer.room.words).length, 1)
     assert.ok(pack.words.includes(Object.values(peer.room.words)[0]))
-    assert.deepEqual(peer.room.history, [])
+    assert.equal(peer.room.lastGuess, null)
     assert.deepEqual(peer.room.solved, [])
   }
   await play(host, { type: 'end' })
