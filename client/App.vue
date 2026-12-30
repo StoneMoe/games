@@ -92,7 +92,7 @@ if (profile.value) resume()
 </script>
 
 <template>
-  <header class="topbar">
+  <header v-if="!room || workshopActive" class="topbar">
     <div class="top-inner">
       <div v-if="showProfile" class="brand"><img src="/dice.svg" alt="">{{ siteTitle }}</div>
       <button v-else class="brand" :disabled="connecting && !room" @click="home"><img src="/dice.svg" alt="">{{ siteTitle }}</button>
@@ -122,8 +122,8 @@ if (profile.value) resume()
       @publish="go('publish', workshopGame)" @close-pack="go('workshop', workshopGame)"/>
     <WorkshopHub v-else :game-id="selected" @back="home" @select="go('workshop', $event)" @publish="go('publish')"/>
   </main>
-  <main v-else-if="room" class="shell">
-    <component :is="games[room.gameId].board" :room="room" @browse="browse"/>
+  <main v-else-if="room" class="game-view">
+    <component :is="games[room.gameId].board" :room="room" @browse="browse" @rules="rules=true"/>
   </main>
   <component v-else-if="playingSolo && profile" :is="games[gameId].board" :profile="profile" :rules-open="rules" @back="home"/>
   <Lobby v-else-if="profile" :profile="profile" :game-id="selected" :pack="choice" @play="go('solo', selected)"

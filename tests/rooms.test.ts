@@ -164,7 +164,7 @@ async function chooseWorkshopPack(
   }
 }
 
-test('双人联机 · 私密发词、提问时重连、轮换、猜词、结算与工坊词包重开', { timeout: 45000 }, async t => {
+test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词、结算与工坊词包重开', { timeout: 45000 }, async t => {
   const owner = { name: '玩家甲', avatar: 0, token: crypto.randomUUID() }
   const friend = { name: '玩家乙', avatar: 1, token: crypto.randomUUID() }
   const connect = await createTable(t, owner)
@@ -187,7 +187,7 @@ test('双人联机 · 私密发词、提问时重连、轮换、猜词、结算�
       assert.equal(room.version, rooms[0].version)
       assert.ok(room.version > version)
       assert.equal(room.turn, rooms[0].turn)
-      assert.deepEqual(room.pending, rooms[0].pending)
+      assert.deepEqual(room.choices, rooms[0].choices)
       assert.deepEqual(room.history, rooms[0].history)
       peers[index].room = room
     }
@@ -205,13 +205,12 @@ test('双人联机 · 私密发词、提问时重连、轮换、猜词、结算�
   for (const [peer, hiddenWord] of [[first, firstWord], [second, secondWord]] as const) {
     assert.equal(peer.room.phase, 'playing')
     assert.equal(Object.keys(peer.room.words).length, 1)
-    // A visible word may contain the hidden one, e.g. 猫头鹰 and 猫.
-    assert.equal(JSON.stringify(peer.room).includes(JSON.stringify(hiddenWord)), false)
+    assert.equal(peer.room.words[peer.room.me], undefined)
+    assert.equal(peer.room.choices.length, 64)
+    assert.ok(peer.room.choices.includes(hiddenWord))
   }
 
-  const question = '我生活在陆地上吗？'
-  await play(first, { type: 'ask', text: question })
-  assert.equal(second.room.pending?.text, question)
+  const choices = first.room.choices
   const firstId = first.room.me
   const offline = nextState(second.socket)
   first.socket.close()
@@ -221,24 +220,20 @@ test('双人联机 · 私密发词、提问时重连、轮换、猜词、结算�
   second.room = online
   Object.assign(first, rejoined)
   assert.equal(first.room.me, firstId)
-  assert.equal(first.room.pending?.text, question)
+  assert.deepEqual(first.room.choices, choices)
   assert.equal(first.room.turn, firstId)
   assert.equal(first.room.words[firstId], undefined)
   assert.equal(second.room.words[firstId], firstWord)
   assert.ok(online.players.every(p => p.online))
 
-  await play(second, { type: 'answer', answer: 'yes' })
-  assert.equal(first.room.pending, null)
-  assert.equal(first.room.history.at(-1)?.result, 'yes')
-  assert.equal(first.room.turn, firstId)
-  await play(first, { type: 'guess', text: '这不是词库里的词' })
+  await play(first, { type: 'guess', index: choices.indexOf(secondWord) })
   assert.equal(second.room.history.at(-1)?.result, 'wrong')
   assert.equal(second.room.turn, second.room.me)
-  await play(second, { type: 'guess', text: secondWord })
+  await play(second, { type: 'guess', index: choices.indexOf(secondWord) })
   assert.deepEqual(first.room.solved, [second.room.me])
   assert.equal(first.room.turn, firstId)
   assert.equal(first.room.words[firstId], undefined)
-  await play(first, { type: 'guess', text: firstWord })
+  await play(first, { type: 'guess', index: choices.indexOf(firstWord) })
   for (const peer of peers) {
     assert.equal(peer.room.phase, 'finished')
     assert.equal(peer.room.words[firstId], firstWord)
@@ -263,7 +258,7 @@ test('双人联机 · 私密发词、提问时重连、轮换、猜词、结算�
     await play(host, { type: 'pack', id })
     for (const peer of peers) {
       assert.deepEqual(peer.room.pack, { id, title, author, count })
-      assert.equal('packWords' in peer.room, false)
+      assert.deepEqual(peer.room.choices, [])
     }
   }, id => denied(host, id, /不存在|已删除|下架|未发布/))
 
@@ -273,6 +268,7 @@ test('双人联机 · 私密发词、提问时重连、轮换、猜词、结算�
   for (const peer of peers) {
     assert.equal(peer.room.phase, 'playing')
     assert.equal(peer.room.pack?.id, pack.id)
+    assert.deepEqual(peer.room.choices, pack.words)
     assert.equal(peer.room.words[peer.room.me], undefined)
     assert.equal(Object.keys(peer.room.words).length, 1)
     assert.ok(pack.words.includes(Object.values(peer.room.words)[0]))
@@ -299,7 +295,6 @@ test('三人联机 · 重连与房主交接，剩一人回等待室', { timeout:
   }
 
   await play(first, { type: 'start' })
-  await play(first, { type: 'ask', text: '我会飞吗？' })
   const word = observer.room.words[first.room.me]
   const offline = nextState(observer.socket)
   first.socket.close()
@@ -310,7 +305,6 @@ test('三人联机 · 重连与房主交接，剩一人回等待室', { timeout:
     observer.room = await nextState(observer.socket, 45000)
     assert.equal(observer.room.host, second.room.me)
     assert.equal(observer.room.turn, second.room.me)
-    assert.equal(observer.room.pending, null)
   }
   const [online, back] = await Promise.all([nextState(observer.socket), connect(first.identity)])
   observer.room = online

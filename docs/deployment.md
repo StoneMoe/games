@@ -22,7 +22,7 @@ node -e "require('node:fs').writeFileSync('.dev.vars','WORKSHOP_ADMIN_TOKEN='+re
 2. 检查 [D1 迁移](../migrations/)。运行 `pnpm exec wrangler d1 migrations list DB --remote` 查看待应用的迁移。核对正式库和 SQL 后，按需执行 `pnpm exec wrangler d1 migrations apply DB --remote`。
 3. 运行 `pnpm run deploy`。脚本先运行 `pnpm run verify`，再发布 Worker 和静态文件。普通更新会沿用已有的 Worker Secret。
 4. 首次设置或轮换正式管理口令时，运行 `pnpm exec wrangler secret put WORKSHOP_ADMIN_TOKEN`，按提示输入独立的随机口令并存入密码管理器。不要把口令写进仓库、构建变量、前端资源或网址。
-5. 在两个浏览器中测试建房、加入、猜词问答和德州发牌，或按照[联机测试说明](development.md#联机测试)设置 `ROOMS_URL` 后运行测试。用[正式发布面板](https://game.iii.moe/?publish=1)核对审核设置。
+5. 在两个浏览器中测试建房、加入、词册选词、猜错轮换和德州发牌，或按照[联机测试说明](development.md#联机测试)设置 `ROOMS_URL` 后运行测试。用[正式发布面板](https://game.iii.moe/?publish=1)核对审核设置。
 
 若在其他 Cloudflare 账号部署副本，请先替换 Worker 名称、自定义域名、区域和限流命名空间。执行 `pnpm exec wrangler d1 create games-workshop --no-update-config` 创建独立数据库，更新 `database_id` 后再迁移、部署和设置口令。
 
