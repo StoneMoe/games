@@ -5,7 +5,6 @@ import Avatar from './Avatar.vue'
 import Modal from './Modal.vue'
 import Profile from './Profile.vue'
 import Lobby from './Lobby.vue'
-import Workshop from './Workshop.vue'
 import WorkshopHub from './WorkshopHub.vue'
 import { profile } from './profile'
 import { games } from './games'
@@ -14,6 +13,7 @@ import type { PackChoice } from '../shared/workshop'
 import { room, resume, toast, connecting, invite, send } from './socket'
 
 const siteTitle = '偷偷地玩'
+const Workshop = defineAsyncComponent(() => import('./Workshop.vue'))
 const Publish = defineAsyncComponent(() => import('./Publish.vue'))
 const LeaderboardPage = defineAsyncComponent(() => import('./LeaderboardPage.vue'))
 const initial = new URL(location.href).searchParams
@@ -35,23 +35,18 @@ const editing = ref(false)
 const showProfile = computed(() => editing.value || (!profile.value && page.value !== 'publish'))
 const gameId = computed(() => room.value?.gameId ?? selected.value ?? defaultGame)
 const rankedGame = computed(() => isRankedGame(selected.value) ? selected.value : rankedGames[0])
-const workshopGame = computed(() => {
-  const id = room.value?.gameId ?? selected.value
-  return isWordPackGame(id) ? id : undefined
-})
+const workshopGame = computed(() => isWordPackGame(selected.value) ? selected.value : undefined)
 const choice = ref<PackChoice>()
 const rules = ref(false)
 const workshopActive = computed(() => page.value === 'workshop' || page.value === 'publish')
-const canBrowse = computed(() => !room.value || (room.value.phase === 'waiting' && isWordPackGame(room.value.gameId)))
 const playingSolo = computed(() => page.value === 'solo' && catalog[gameId.value].mode === 'solo')
 
 function go(target: Page, game?: GameId, pack?: PackChoice) {
-  if (connecting.value && !room.value) return
+  if (connecting.value || room.value) return
   rules.value = false
   page.value = target
   directPack.value = ''
   invite.value = ''
-  if (room.value) return // Browsing from a waiting room keeps its invitation URL.
   selected.value = game
   choice.value = pack
   const params = new URLSearchParams()
@@ -59,18 +54,9 @@ function go(target: Page, game?: GameId, pack?: PackChoice) {
   if (target === 'workshop' || target === 'publish' || target === 'leaderboard') params.set(target, '1')
   history.replaceState(null, '', params.size ? '/?' + params : '/')
 }
-function home() {
-  go(room.value ? 'room' : 'lobby')
-}
+function home() { go('lobby') }
 function browse() {
-  if (canBrowse.value && page.value !== 'workshop') go('workshop', page.value === 'leaderboard' ? undefined : selected.value)
-}
-function usePack(pack: PackChoice) {
-  if (!workshopGame.value) return
-  if (room.value) {
-    send({ type:'pack', id:pack.id })
-    home()
-  } else go('game', workshopGame.value, pack)
+  if (page.value !== 'workshop') go('workshop', page.value === 'leaderboard' ? undefined : selected.value)
 }
 function saved() {
   if (!editing.value) resume()
@@ -96,20 +82,20 @@ if (profile.value) resume()
 </script>
 
 <template>
-  <header v-if="!room || workshopActive" class="topbar">
+  <header v-if="!room" class="topbar">
     <div class="top-inner">
       <div v-if="showProfile" class="brand"><img src="/dice.svg" alt="">{{ siteTitle }}</div>
-      <button v-else class="brand" :disabled="connecting && !room" @click="home"><img src="/dice.svg" alt="">{{ siteTitle }}</button>
+      <button v-else class="brand" :disabled="connecting" @click="home"><img src="/dice.svg" alt="">{{ siteTitle }}</button>
       <strong v-if="playingSolo" class="solo-title">{{catalog[gameId].title}}</strong>
-      <nav v-else-if="!showProfile && canBrowse" aria-label="主导航">
-        <button :class="{active:!workshopActive && page!=='leaderboard'}" :disabled="connecting && !room" @click="home">
-          <Gamepad2/>{{ room ? '我的房间' : '游戏大厅' }}
+      <nav v-else-if="!showProfile" aria-label="主导航">
+        <button :class="{active:!workshopActive && page!=='leaderboard'}" :disabled="connecting" @click="home">
+          <Gamepad2/>游戏大厅
         </button>
-        <button :class="{active:workshopActive}" :disabled="connecting && !room" @click="browse"><Hammer/>创意工坊</button>
-        <button v-if="!room" :class="{active:page==='leaderboard'}" :disabled="connecting"
+        <button :class="{active:workshopActive}" :disabled="connecting" @click="browse"><Hammer/>创意工坊</button>
+        <button :class="{active:page==='leaderboard'}" :disabled="connecting"
           @click="go('leaderboard',rankedGame)"><Trophy/>排行榜</button>
       </nav>
-      <button v-if="room || playingSolo" class="help" aria-label="游戏规则" @click="rules=true"><CircleHelp/><span>怎么玩</span></button>
+      <button v-if="playingSolo" class="help" aria-label="游戏规则" @click="rules=true"><CircleHelp/><span>怎么玩</span></button>
       <button v-else-if="!showProfile && profile && page!=='publish'" class="profile-link row"
         aria-label="修改玩家名片" title="修改玩家名片" :disabled="connecting" @click="editing=true">
         <Avatar :index="profile.avatar"/><bdi>{{profile.name}}</bdi><Pencil/>
@@ -125,13 +111,13 @@ if (profile.value) resume()
     @select="go('leaderboard', $event)" @play="go('game', rankedGame)"/>
   <main v-else-if="page==='workshop' && profile" class="shell">
     <Workshop v-if="workshopGame" :key="workshopGame" :game-id="workshopGame"
-      :player-name="profile.name" :pack-id="directPack" :in-room="!!room"
-      :can-use="!room || room.host===room.me" @back="room ? home() : go('workshop')" @use="usePack"
+      :player-name="profile.name" :pack-id="directPack"
+      @back="go('workshop')" @use="go('game', workshopGame, $event)"
       @publish="go('publish', workshopGame)" @close-pack="go('workshop', workshopGame)"/>
     <WorkshopHub v-else :game-id="selected" @back="home" @select="go('workshop', $event)" @publish="go('publish')"/>
   </main>
   <main v-else-if="room" class="game-view">
-    <component :is="games[room.gameId].board" :room="room" v-on="canBrowse ? { browse } : {}" @rules="rules=true"/>
+    <component :is="games[room.gameId].board" :room="room" @rules="rules=true"/>
   </main>
   <component v-else-if="playingSolo && profile" :is="games[gameId].board" :profile="profile" :rules-open="rules" @back="home"/>
   <Lobby v-else-if="profile" :profile="profile" :game-id="selected" :pack="choice" @play="go('solo', selected)"

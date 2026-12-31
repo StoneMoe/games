@@ -70,7 +70,7 @@ function wager(pot: Object3D): Motion {
 function deckChanged(room: RoomView, previous?: RoomView) {
   if (!previous || room.phase !== previous.phase) return true
   if (previous.gameId !== 'headwords' || room.gameId !== 'headwords') return false
-  return previous.deck !== room.deck || previous.pack?.id !== room.pack?.id
+  return previous.pack?.id !== room.pack?.id
 }
 
 function lights(scene: Scene, dark: boolean) {

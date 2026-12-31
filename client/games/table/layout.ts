@@ -1,7 +1,6 @@
 import { Group, MathUtils, type Object3D } from 'three'
 import type { Player, RoomView } from '../../../shared/protocol'
 import type { PokerSeat } from '../../../shared/games/holdem'
-import { decks } from '../../../shared/games/headwords'
 import { createAnimal } from './animals'
 import { createChair } from './props'
 import { place, plaque, paint, shade } from './surface'
@@ -212,20 +211,25 @@ function community(parent: Group, room: RoomView<'holdem'>, narrow: boolean) {
   if (room.dealer === room.me) place(parent, dealerButton(), narrow ? -.4 : -.72, 0, 1.3)
 }
 
+export function packActionLabel(room: RoomView<'headwords'>) {
+  if (room.host !== room.me) return '查看词包'
+  return room.pack ? '更换词包' : '选择词包'
+}
+
 export function middle(parent: Group, room: RoomView, narrow: boolean) {
   if (room.gameId === 'holdem' && room.phase !== 'waiting') {
     community(parent, room, narrow)
     return
   }
   const words = room.gameId === 'headwords'
-  const label = words ? room.pack?.title || decks[room.deck] + '词库' : ''
   if (words && room.phase !== 'waiting') {
-    const book = journal(label)
+    const book = journal(room.pack?.title ?? '')
     place(parent, interactive(book, 'center'), 0, 0, narrow ? .56 : .32)
     if (!narrow) book.scale.setScalar(.92)
     return book
   }
-  const stack = deckStack(Array.from(label).slice(0, 5).join(''), room.host === room.me ? '选择词包' : '查看词包', !words)
+  const label = words ? room.pack?.title ?? '创意工坊' : ''
+  const stack = deckStack(Array.from(label).slice(0, 5).join(''), words ? packActionLabel(room) : '', !words)
   interactive(stack, 'center')
   place(parent, stack, 0, 0, .58)
   stack.scale.setScalar(room.players.length > 1 ? .78 : .89)

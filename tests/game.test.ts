@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { act, createGame, selectPack, syncGame, viewGame, type GameState } from '../server/games/headwords/index.ts'
-import { deckWords } from '../server/games/headwords/words.ts'
-import type { Deck, GameAction } from '../shared/games/headwords.ts'
+import type { GameAction } from '../shared/games/headwords.ts'
 import type { Player } from '../shared/protocol.ts'
 import type { PackDetail } from '../shared/workshop.ts'
 
@@ -20,28 +19,26 @@ function move(game: GameState, action: GameAction, id = 'a', roster = seats()): 
   return result
 }
 
-const start = (count = 3) => move(createGame(), { type: 'start' }, 'a', seats(count))
+const pack: PackDetail = {
+  id: 'pack1', title: '一起吃饭', author: '作者', description: '自定义词包',
+  gameId: 'headwords', kind: 'word-pack', revision: 1, updatedAt: 10, mine: true, count: 8,
+  words: ['披萨', '鸡翅', '红茶', '柚子', '糖醋鱼', '海带', '白菜', 'Coffee'],
+}
+
+const ready = () => selectPack(createGame(), pack, 'a', 'a')
+const start = (count = 3) => move(ready(), { type: 'start' }, 'a', seats(count))
 
 function guess(game: GameState, player: string, word: string, roster = seats()) {
   return move(game, { type: 'guess', index: game.choices.indexOf(word) }, player, roster)
 }
 
-test('每类词库含 64 张词卡，综合词库按分类顺序展示全部 256 个不同的词', () => {
-  const { animals, food, objects, jobs, mixed } = deckWords
-  for (const deck of [animals, food, objects, jobs]) assert.equal(deck.length, 64)
-  assert.equal(new Set(mixed).size, 256)
-  assert.deepEqual(mixed, [...animals, ...food, ...objects, ...jobs])
-})
-
-test('仅房主在等待时能选择有效牌库，且开局要求全员在线、2 至 8 人', () => {
-  const lobby = createGame()
-  assert.throws(() => move(lobby, { type: 'deck', deck: 'food' }, 'b'))
-  assert.throws(() => move(lobby, { type: 'deck', deck: 'constructor' as Deck }))
+test('房主选好词包且 2 至 8 人全部在线才能开局', () => {
+  assert.throws(() => move(createGame(), { type: 'start' }), /选择词包/)
+  const lobby = ready()
   assert.throws(() => move(lobby, { type: 'start' }, 'b'))
   assert.throws(() => move(lobby, { type: 'start' }, 'a', seats(2, ['b'])))
   assert.throws(() => start(1))
   assert.throws(() => start(9))
-  assert.throws(() => move(start(), { type: 'deck', deck: 'food' }))
   assert.throws(() => move(start(), { type: 'start' }))
   assert.equal(start(2).turn, 'a')
 })
@@ -54,7 +51,7 @@ test('每个座位获得相同的完整候选词表，不可见自己的分配�
     assert.equal(Object.keys(view.words).length, 7)
     assert.ok(!Object.hasOwn(view.words, id))
     assert.ok(!Object.hasOwn(view, 'previous'))
-    assert.deepEqual(view.choices, deckWords.mixed)
+    assert.deepEqual(view.choices, pack.words)
     assert.ok(view.choices.includes(game.words[id]))
     assert.equal(view.words[id === 'a' ? 'b' : 'a'], game.words[id === 'a' ? 'b' : 'a'])
   }
@@ -98,7 +95,7 @@ test('猜错换人，猜对上榜并跳过其轮次，所有人猜中才结束',
 })
 
 test('房主提前结束时揭晓所有词，重开保留完整候选词表，发词避开上局用词', () => {
-  const waiting = move(createGame(), { type: 'deck', deck: 'animals' })
+  const waiting = ready()
   const round = move(waiting, { type: 'start' })
   const game = guess(round, 'a', round.words.b)
   assert.throws(() => move(game, { type: 'end' }, 'b'))
@@ -111,7 +108,7 @@ test('房主提前结束时揭晓所有词，重开保留完整候选词表，�
   const next = move(nextLobby, { type: 'start' })
   const old = Object.values(game.words)
   assert.ok(Object.values(next.words).every(word => !old.includes(word)))
-  assert.deepEqual(viewGame(next, 'a').choices, deckWords.animals)
+  assert.deepEqual(viewGame(next, 'a').choices, pack.words)
 })
 
 test('轮次跳过离线者，短暂掉线保留座位和词卡，两人中断线一人保留轮次', () => {
@@ -176,12 +173,6 @@ test('已上榜玩家离座不改变其他名次，等待室保留排名到下�
   assert.equal(guess(next, 'a', next.words.a, joined).lastGuess?.id, 1)
 })
 
-const pack: PackDetail = {
-  id: 'pack1', title: '一起吃饭', author: '作者', description: '自定义词包',
-  gameId: 'headwords', kind: 'word-pack', revision: 1, updatedAt: 10, mine: true, count: 8,
-  words: ['披萨', '鸡翅', '红茶', '柚子', '糖醋鱼', '海带', '白菜', 'Coffee'],
-}
-
 test('工坊词包仅能由房主在等待室选择，并校验数量和归一化重复词', () => {
   const waiting = createGame()
   assert.throws(() => selectPack(waiting, pack, 'b', 'a'))
@@ -214,7 +205,6 @@ test('工坊词包在等待室只公开摘要，开局后可按选包时的原�
   const replay = move(lobby, { type: 'start' }, 'a', seats(8))
   assert.deepEqual(new Set(Object.values(replay.words)), new Set(pack.words))
   assert.deepEqual(viewGame(replay, 'a').choices, pack.words)
-  const builtin = move(lobby, { type: 'deck', deck: 'mixed' })
-  assert.equal(builtin.pack, null)
-  assert.deepEqual(move(builtin, { type: 'start' }).choices, deckWords.mixed)
+  const revised = selectPack(lobby, original, 'a', 'a')
+  assert.deepEqual(move(revised, { type: 'start' }).choices, original.words)
 })

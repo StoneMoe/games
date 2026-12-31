@@ -1,0 +1,94 @@
+/* 卡盒沿用桌上词卡的绿底、浅色包边和金色缝线。 */
+.pack-case {
+  --cream:#fff1d2;--gold:#ffe1a0;--case-edge:22px;
+  width:min(704px,94vw);max-width:none;max-height:none;margin:auto;padding:0;
+  color:var(--cream);border:4px solid #ffe7b8;border-radius:25px;
+  background:linear-gradient(150deg,#34796a,#205e54 55%,#1c534d);
+  box-shadow:0 3px #bb8755,0 8px #76452c,0 20px 56px #21120e99,inset 0 0 28px #123d3877;
+  overscroll-behavior:contain;-webkit-tap-highlight-color:transparent;
+}
+.pack-case[open] {animation:arrive .22s ease-out}
+.pack-case::backdrop {background:radial-gradient(ellipse,#32201438,#1b0d0aaa);backdrop-filter:blur(2px)}
+.pack-case:before {content:"";position:absolute;inset:7px;border:1px dashed #ffdda59c;border-radius:16px;pointer-events:none}
+.pack-case .tray {
+  display:flex;flex-direction:column;padding:var(--case-edge) 0 0;
+  max-height:calc(100dvh - 56px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.pack-case .tray-heading {
+  display:flex;align-items:center;gap:10px;padding:0 var(--case-edge) 13px;
+  text-shadow:0 2px #17483c;
+}
+.tray-heading>svg {color:var(--gold);margin-left:6px}
+.tray-heading h2 {font-size:23px;outline:none;white-space:nowrap}
+.tray-heading .current-pack {color:var(--gold);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tray-heading .icon-btn:last-child {margin-left:auto}
+.pack-case .tray-heading .icon-btn,.pack-case .tray-body>.pager button {background:#123e397a;border-radius:50%}
+.pack-case .tray-body {
+  padding:7px calc(var(--case-edge) + 5px) 11px;margin-bottom:var(--case-edge);
+  overflow:auto;overscroll-behavior:contain;scrollbar-color:#eed9a6a6 transparent;
+  animation:deal-packs .24s ease-out;
+}
+@keyframes deal-packs {from {transform:translateY(10px);opacity:.4}}
+.pack-case .packs {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:21px 16px;
+}
+.pack-case .pack {
+  text-align:center;background:linear-gradient(160deg,#fff6e2,#f9e4c2);color:#553425;
+  border:1px solid #c89969;border-radius:15px;
+  box-shadow:0 2px #c29061,0 4px #ffe7be,0 6px #b47f52,0 10px 10px #10352c77;
+}
+.pack-case .pack[aria-current=true] {outline:3px solid #ffd071;outline-offset:2px}
+.pack-case .chosen-pack {
+  position:absolute;right:10px;top:10px;color:#ffedae;background:#236959;
+  display:grid;place-items:center;width:25px;height:25px;border-radius:50%;box-shadow:0 1px 3px #2e311244;
+}
+.pack-case .chosen-pack svg {width:16px;height:16px;stroke-width:3}
+
+.pack-case .filters {flex-direction:row;align-items:center;gap:10px;margin-bottom:18px}
+.pack-case .filters .field {order:-1;flex:1;min-width:0;padding-left:10px;border:1px solid #c29d6b;background:#fff2d8;color:#714c31}
+.pack-case .filters input {font-size:16px;background:none;height:38px;padding:0 7px;color:#543422}
+.pack-case .pack-art {height:clamp(63px,12dvh,96px);border-bottom:1px solid #ad754980}
+.pack-case .pack-art>svg {width:48px;height:48px;color:#473728;stroke-width:2;filter:drop-shadow(0 3px #42240f35)}
+.pack-case .pack-text {padding:12px 9px 14px;gap:3px;grid-template-columns:minmax(0,1fr)}
+.pack-case .pack-text strong {font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pack-case .pack-text .byline {color:#835835;font-size:13px;font-weight:500}
+.pack-case .tray-body>.empty {color:var(--cream);margin:0;align-content:center;min-height:clamp(137px,calc(12dvh + 74px),170px)}
+.pack-case .pager {margin-top:22px}
+.pack-case .pager button {color:var(--cream)}
+.pack-case .popup .btn {border:1px solid #905938;border-radius:14px;box-shadow:0 4px #935b37;background:#fff1d6}
+.pack-case .popup .primary {background:linear-gradient(#438575,#236355);box-shadow:0 4px #123f36;color:#fff5dc;border-color:#18483e}
+.pack-case .word-list span {background:#ffefcf;border:1px solid #e4c294}
+.pack-case button:focus-visible {outline:3px solid #f4bd52;outline-offset:2px}
+.pack-case .tray-body .pack:active:enabled {transform:translateY(3px)}
+@media(hover:hover) {
+  .pack-case .pack:hover:enabled {transform:translateY(-3px) rotate(-1deg)}
+  .pack-case .tray-heading .icon-btn:hover,.pack-case .filters .icon-btn:hover {background:#ffedbb30}
+}
+@media(max-width:539px) {
+  .pack-case {--case-edge:16px;border-width:3px}
+  .pack-case .tray-heading {gap:7px;padding-bottom:10px}
+  .tray-heading h2 {font-size:18px}
+  .tray-heading .current-pack {font-size:12px}
+  .pack-case .filters {margin-bottom:12px}
+  .pack-case .packs {grid-template-columns:minmax(0,1fr);gap:14px}
+  /* 搜索后即使只剩一项，输入框也留在原位。 */
+  .pack-case .tray-body>.packs {min-height:231px;align-content:start}
+  .pack-case .tray-body>.empty {min-height:231px}
+  .pack-case .pack {flex-direction:row;text-align:left;align-items:stretch}
+  .pack-case .pack-art {width:25%;height:auto;flex:none;border:0;border-right:1px solid #ae774969}
+  .pack-case .pack-art>svg {width:34px;height:34px}
+  .pack-case .pack-text {padding:10px 13px}
+  .pack-case .pack-text strong {font-size:16px}
+  .pack-case .chosen-pack {width:20px;height:20px;right:6px;top:6px}
+}
+@media(max-height:500px) {
+  .pack-case {--case-edge:14px;width:min(666px,94vw)}
+  .pack-case .tray {max-height:calc(100dvh - 32px)}
+  .pack-case .tray-heading {padding-bottom:5px}
+  .pack-case .filters {margin-bottom:10px}
+  .pack-case .pack-text {padding:7px}
+  .pack-case .pack-art>svg {width:35px;height:35px}
+}
+@media(max-height:700px) {
+  .pack-case .popup .inside {padding:16px 18px 20px}
+}

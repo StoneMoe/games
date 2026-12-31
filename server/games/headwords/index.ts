@@ -1,23 +1,23 @@
-import { decks, type GameAction, type GameView } from '../../../shared/games/headwords.ts'
+import type { GameAction, GameView } from '../../../shared/games/headwords.ts'
 import type { Player } from '../../../shared/protocol.ts'
 import { limits, type PackDetail } from '../../../shared/workshop.ts'
-import { dealWords, deckWords } from './words.ts'
+import { dealWords } from './words.ts'
 
 export type GameState = GameView & { previous: string[] }
 
 export function createGame(): GameState {
   return {
-    phase: 'waiting', deck: 'mixed', turn: null, pack: null,
+    phase: 'waiting', turn: null, pack: null,
     lastGuess: null, words: {}, solved: [], previous: [], choices: [],
   }
 }
 
 export function viewGame(game: GameState, me: string): GameView {
-  const { phase, deck, turn, lastGuess, solved, pack } = game
+  const { phase, turn, lastGuess, solved, pack } = game
   const words = { ...game.words }
   if (phase !== 'finished' && !solved.includes(me)) delete words[me]
   const choices = phase === 'waiting' ? [] : game.choices
-  return { phase, deck, turn, lastGuess, solved, words, pack, choices }
+  return { phase, turn, lastGuess, solved, words, pack, choices }
 }
 
 function normalizeWord(input: string): string {
@@ -40,18 +40,18 @@ export function selectPack(game: GameState, pack: PackDetail, actorId: string, h
 }
 
 function lobby(game: GameState): GameState {
-  const { deck, pack, choices, solved } = game
-  return { ...createGame(), deck, pack, solved, choices: pack ? choices : [], previous: Object.values(game.words) }
+  const { pack, choices, solved } = game
+  return { ...createGame(), pack, solved, choices: pack ? choices : [], previous: Object.values(game.words) }
 }
 
 function start(game: GameState, players: Player[]): GameState {
   if (game.phase !== 'waiting') throw new Error('请先回到等待室')
+  if (!game.pack) throw new Error('请先从创意工坊选择词包')
   if (players.length < 2 || players.length > 8) throw new Error('需要 2 到 8 人才能开始')
   if (players.some(p => !p.online)) throw new Error('请等所有玩家上线后再开始')
-  const choices = game.pack ? game.choices : deckWords[game.deck]
-  const words = dealWords(choices, players.length, game.previous)
+  const words = dealWords(game.choices, players.length, game.previous)
   return {
-    ...game, phase: 'playing', turn: players[0].id, solved: [], previous: [], choices,
+    ...game, phase: 'playing', turn: players[0].id, solved: [], previous: [],
     words: Object.fromEntries(players.map((p, i) => [p.id, words[i]])),
   }
 }
@@ -108,10 +108,6 @@ export function act(game: GameState, action: GameAction, actorId: string, host: 
   if (action.type === 'guess') return guess(game, action.index, actorId, players)
   if (actorId !== host) throw new Error('只有房主可以这样做')
   switch (action.type) {
-    case 'deck':
-      if (game.phase !== 'waiting') throw new Error('请在开局前选择词库')
-      if (typeof action.deck !== 'string' || !Object.hasOwn(decks, action.deck)) throw new Error('这个词库不存在')
-      return { ...game, deck: action.deck, pack: null, choices: [] }
     case 'start':
       return start(game, players)
     case 'end':

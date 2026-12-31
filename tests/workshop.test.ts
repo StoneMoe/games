@@ -58,19 +58,25 @@ function secondGame(t: TestContext) {
   return { ...draft, gameId }
 }
 
-test('工坊列表只显示摘要，三个预设包都能载入对局', async t => {
-  const { DB, api } = fixture(t)
+test('工坊初始为空，投稿公开后列表只显示摘要，房间可读取完整词包', async t => {
+  const { DB, api, policy } = fixture(t)
+  assert.deepEqual(await api('GET', ''), { total: 0, items: [] })
+  await policy(true, true)
+  const owner = crypto.randomUUID()
+  for (const title of ['花园侦探', '花园物语', '花园派对']) {
+    await api('POST', '', owner, { ...draft, title }, 201)
+  }
   const list = await api<PackList>('GET', '?kind=word-pack')
   assert.equal(list.total, 3)
   for (const item of list.items) {
-    assert.equal(item.author, 'games')
+    assert.equal(item.author, draft.author)
     assert.equal(item.mine, false)
     assert.equal('words' in item, false)
     assert.equal('payload' in item, false)
     const pack = await loadPack(DB, item.id, item.gameId)
     assert.ok(pack)
     assert.equal(pack.words.length, item.count)
-    assert.equal(new Set(pack.words).size, 24)
+    assert.deepEqual(pack.words, draft.words)
   }
   const page = await api<PackList>('GET', '?page=2&limit=1')
   assert.equal(page.total, 3)
@@ -265,8 +271,8 @@ test('投稿默认待审，只有作者与管理员可看，开关变化不追�
   assert.equal(queue.total, 1)
   assert.equal(queue.items[0].id, pack.id)
   assert.equal('words' in queue.items[0], false)
-  assert.equal((await admin<PackList>('GET', '/packs?status=published')).total, 3)
-  assert.equal((await admin<PackList>('GET', '/packs?status=all')).total, 4)
+  assert.equal((await admin<PackList>('GET', '/packs?status=published')).total, 0)
+  assert.equal((await admin<PackList>('GET', '/packs?status=all')).total, 1)
   await admin('GET', '/packs?status=oops', undefined, 400)
   assert.deepEqual(await policy(false, true), { accepting: false, autoApprove: true })
   await api('POST', '', owner, draft, 403)

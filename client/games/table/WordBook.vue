@@ -1,43 +1,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { BookOpen, BriefcaseBusiness, ChefHat, Check, ChevronLeft, ChevronRight, Package, PawPrint } from '@lucide/vue'
+import { BookOpen, Check, ChevronLeft, ChevronRight } from '@lucide/vue'
 import type { RoomView } from '../../../shared/protocol'
-import { decks } from '../../../shared/games/headwords'
 
 const props = defineProps<{ room: RoomView<'headwords'>; browsing: boolean; locked: boolean }>()
 const bookmark = defineModel<number>('bookmark', { required: true })
 const emit = defineEmits<{ close: []; guess: [index: number] }>()
 const dialog = ref<HTMLDialogElement>()
-const sections = [
-  { title: decks.animals, icon: PawPrint },
-  { title: decks.food, icon: ChefHat },
-  { title: decks.objects, icon: Package },
-  { title: decks.jobs, icon: BriefcaseBusiness },
-]
-const mixed = computed(() => !props.room.pack && props.room.deck === 'mixed')
 const back = ref(false)
 const selected = ref<number>()
 // 书签记住词在整本词册中的位置。合上词册或旋转屏幕后仍能找到这一页。
-const count = computed(() => mixed.value ? props.room.choices.length / sections.length : props.room.choices.length)
+const count = computed(() => props.room.choices.length)
 const size = ref(16)
-const section = computed(() => Math.floor(bookmark.value / count.value))
-const page = computed(() => Math.floor((bookmark.value % count.value) / size.value))
-const title = computed(() => props.room.pack?.title ?? (mixed.value ? sections[section.value].title : decks[props.room.deck]))
+const page = computed(() => Math.floor(bookmark.value / size.value))
 const pageCount = computed(() => Math.ceil(count.value / size.value))
-const start = computed(() => section.value * count.value + page.value * size.value)
-const end = computed(() => Math.min(start.value + size.value, (section.value + 1) * count.value))
+const start = computed(() => page.value * size.value)
+const end = computed(() => Math.min(start.value + size.value, count.value))
 const canBack = computed(() => start.value > 0)
-const canForward = computed(() => end.value < props.room.choices.length)
+const canForward = computed(() => end.value < count.value)
 const words = computed(() => props.room.choices.slice(start.value, end.value))
 
 function resize() {
   const style = getComputedStyle(dialog.value!)
   size.value = Number(style.getPropertyValue('--columns')) * Number(style.getPropertyValue('--rows'))
-}
-function jump(index: number) {
-  if (section.value === index) return
-  back.value = index < section.value
-  bookmark.value = index * count.value
 }
 async function turn(step: number) {
   if (!(step < 0 ? canBack.value : canForward.value)) return
@@ -76,17 +61,12 @@ onBeforeUnmount(() => {
     @keydown.left.prevent="turn(-1)" @keydown.right.prevent="turn(1)"
     @keydown.page-up.prevent="turn(-1)" @keydown.page-down.prevent="turn(1)">
     <div class="book" :class="{back}">
-      <div v-if="mixed" class="tabs" role="group" aria-label="词库分类">
-        <button v-for="(tab,i) in sections" :key="tab.title" :aria-pressed="section===i" @click="jump(i)">
-          <component :is="tab.icon"/>{{tab.title}}
-        </button>
-      </div>
       <div class="binding">
         <div class="sheets">
           <div class="rings" aria-hidden="true"><i v-for="n in 6" :key="n"></i></div>
           <header>
             <h2 id="wordbook-title" tabindex="-1" autofocus><BookOpen/>猜词册</h2>
-            <span class="pack">{{title}} · {{count}} 词</span>
+            <span class="pack"><template v-if="room.pack">{{room.pack.title}} · </template>{{count}} 词</span>
             <div class="pager">
               <button aria-label="上一页" :disabled="!canBack" @click="turn(-1)"><ChevronLeft/></button>
               <span aria-live="polite">{{page+1}} / {{pageCount}}</span>
@@ -126,22 +106,11 @@ dialog {
 }
 dialog[open] {display:flex}
 dialog::backdrop {background:radial-gradient(ellipse,#33201555,#22130fd4);backdrop-filter:blur(3px)}
+/* 触屏浏览器的默认高亮会在圆形翻页键上闪出蓝色方块。 */
+button {-webkit-tap-highlight-color:transparent}
 button:focus-visible {outline:3px solid #147267;outline-offset:1px;z-index:2}
 .book {width:min(812px,100%);margin:auto;perspective:1400px;animation:lift .32s cubic-bezier(.18,.86,.38,1.13)}
 @keyframes lift {from {opacity:0;transform:translateY(18vh) rotateX(-19deg) scale(.86)}}
-.tabs {display:flex;align-items:end;justify-content:center;gap:8px;margin-bottom:-6px}
-.tabs button {
-  --tab:#f3bb66;display:flex;align-items:center;justify-content:center;gap:6px;position:relative;
-  color:#5a422b;background:var(--tab);width:21%;max-width:117px;height:53px;border-radius:12px 12px 0 0;padding-bottom:7px;
-  box-shadow:inset 0 3px 1px #fff6,inset 0 -10px 9px -6px #4b1f1255,0 1px 6px #2d180d54;
-  transition:transform .18s;transform:translateY(6px)
-}
-.tabs button:nth-child(2){--tab:#ffa593}
-.tabs button:nth-child(3){--tab:#bdd7ea}
-.tabs button:nth-child(4){--tab:#c9bbef}
-.tabs button[aria-pressed=true] {color:var(--green);background:var(--sheet);transform:translateY(0)}
-.tabs button[aria-pressed=true]:before {content:"";position:absolute;top:5px;left:22%;right:22%;height:4px;border-radius:3px;background:var(--tab)}
-.tabs svg.lucide {width:18px;height:18px}
 .binding {
   position:relative;padding:12px 12px 18px 14px;
   background:linear-gradient(120deg,#448a76,#205f57);border-radius:22px;
@@ -150,7 +119,8 @@ button:focus-visible {outline:3px solid #147267;outline-offset:1px;z-index:2}
 .binding:before {content:"";position:absolute;inset:6px;border:1px dashed #fae5ba91;border-radius:17px}
 .sheets {
   position:relative;isolation:isolate;padding:14px var(--edge) 16px var(--binding);
-  background:linear-gradient(90deg,#d9c19c,#eddfc2 14px,var(--sheet) 6%,#f9edd8 90%,#f3e0bc);border-radius:9px 14px 14px 9px;
+  background:linear-gradient(90deg,#d9c19c,#eddfc2 14px,var(--sheet) var(--binding),var(--sheet) calc(100% - var(--edge)),#f3e0bc);
+  border-radius:9px 14px 14px 9px;
   box-shadow:0 1px #b9a27e,0 3px #f1e1c4,0 4px #b9a27e,0 6px #f8eaca,0 9px 7px #182a2480
 }
 .sheets:before {content:'';position:absolute;top:0;bottom:0;left:calc(var(--binding) - 6px);width:1px;background:#dd867951}
@@ -171,9 +141,9 @@ h2 svg.lucide {width:28px;height:28px;transform:rotate(-9deg)}
 .pack {color:#8b674e;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:15px}
 .pager {margin-left:auto;gap:3px;font-variant-numeric:tabular-nums}
 .pager span {min-width:56px;text-align:center;white-space:nowrap}
-.pager button {display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#f7e8c9;box-shadow:0 2px #ddbf95}
-.pager button:disabled {opacity:.35}
-.pages {position:relative;perspective:1300px;touch-action:pan-y pinch-zoom}
+.pager button {display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#f4d7a4;box-shadow:0 2px #d3ad7d}
+.pager button:disabled {opacity:.35;background:transparent;box-shadow:none}
+.pages {position:relative;perspective:1300px;overflow:clip;touch-action:pan-y pinch-zoom}
 .leaf {
   display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));grid-template-rows:repeat(var(--rows),var(--row));
   background:repeating-linear-gradient(transparent 0 calc(var(--row) - 1px),#bea78278 calc(var(--row) - 1px) var(--row));
@@ -190,6 +160,7 @@ h2 svg.lucide {width:28px;height:28px;transform:rotate(-9deg)}
   font-size:clamp(17px,2.1vw,21px);line-height:1.24;padding:2px 6px;font-weight:750;
 }
 .word.long {font-size:15px;line-height:1.13}
+.word:focus-visible {outline-offset:-3px}
 .word:disabled {opacity:1;cursor:default}
 .word[aria-pressed=true] {color:var(--green)}
 .word:before {content:'';position:absolute;inset:10% 3%;border-radius:12px;z-index:-1}
@@ -209,11 +180,11 @@ footer button {min-height:46px;border-radius:13px;padding:0 16px;flex:none}
 }
 .confirm:disabled {opacity:.54}
 @media(hover:hover) {
-  .tabs button:hover {transform:translateY(0)}
   .word:enabled:hover:before,.cancel:hover {background-color:#dbf1e3}
   .pager button:hover:enabled {background:#ffda8c}
   .confirm:hover:enabled {transform:translateY(-2px)}
 }
+.pager button:active:enabled {background:#f1c16b;box-shadow:inset 0 2px #d3ad7d;transform:translateY(2px)}
 @media(max-width:659px) {
   dialog {--columns:2;--binding:26px;--edge:10px;--row:clamp(57px,9.6dvh,76px);padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
   .book {max-width:472px}
@@ -221,9 +192,6 @@ footer button {min-height:46px;border-radius:13px;padding:0 16px;flex:none}
   .binding:before {inset:4px;border-radius:13px}
   .rings {left:7px}
   .rings i:before {width:23px;transform:translate(-16px,-1px) rotate(-6deg)}
-  .tabs {gap:4px}
-  .tabs button {width:23%;gap:4px;font-size:14px}
-  .tabs svg.lucide {width:16px;height:16px}
   h2 {font-size:19px}
   h2 svg.lucide {display:none}
   header {gap:6px;flex-wrap:wrap}
@@ -241,7 +209,6 @@ footer button {min-height:46px;border-radius:13px;padding:0 16px;flex:none}
   .binding {padding-block:7px 13px}
   .sheets {padding-block:5px 9px}
   .sheets:after {display:none}
-  .tabs button {height:44px;font-size:14px}
   header {gap:10px;padding-bottom:5px;flex-wrap:nowrap}
   h2 {font-size:19px}
   .pack {order:0;flex-basis:auto;font-size:13px}
@@ -252,7 +219,6 @@ footer button {min-height:46px;border-radius:13px;padding:0 16px;flex:none}
   .selection bdi {font-size:15px}
 }
 @media(max-width:379px) {
-  .tabs svg.lucide {display:none}
   .word.long {font-size:13px}
   .confirm {padding:0 8px}
   .selection bdi {font-size:14px}

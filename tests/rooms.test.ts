@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import type { ClientMessage, Identity, RoomView, ServerMessage } from '../shared/protocol.ts'
-import type { GameAction } from '../shared/games/headwords.ts'
-import type { PackDetail, PackInput, WorkshopSettings } from '../shared/workshop.ts'
+import type { ClientMessage, Identity, RoomAction, RoomView, ServerMessage } from '../shared/protocol.ts'
+import type { PackDetail, PackInput, PackList, WorkshopSettings } from '../shared/workshop.ts'
 
 const origin = new URL(process.env.ROOMS_URL || 'http://127.0.0.1:8787').origin
 
@@ -85,35 +84,28 @@ async function request<T>(path: string, init: RequestInit = {}, expected = 200):
   return await response.json() as T
 }
 
-async function builtInPack(): Promise<PackDetail> {
-  // A site may have taken an individual seed pack down.
-  for (const index of [1, 2, 3]) {
-    const id = '00000000-0000-4000-8000-00000000000' + index
-    const response = await fetch(`${workshop}/packs/${id}?gameId=headwords`, { signal: AbortSignal.timeout(8000) })
-    if (response.status === 404) continue
-    assert.equal(response.status, 200)
-    return await response.json() as PackDetail
-  }
-  throw new Error('没有可用于联机测试的内置公开词包')
-}
-
 async function chooseWorkshopPack(
   t: TestContext,
   select: (pack: PackDetail) => Promise<void>,
-  unavailable: (id: string) => Promise<void>,
-): Promise<PackDetail> {
+  unavailable?: (id: string) => Promise<void>,
+): Promise<PackDetail | undefined> {
   const policy = await request<WorkshopSettings>('/settings')
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)
-  const useBuiltIn = async () => {
-    const pack = await builtInPack()
+  const token = process.env.TEST_WORKSHOP_ADMIN_TOKEN
+  const usePublic = async () => {
+    const { items } = await request<PackList>('/packs?limit=1')
+    if (!items.length) {
+      t.skip(local && policy.accepting
+        ? '工坊暂无公开词包，请设置 TEST_WORKSHOP_ADMIN_TOKEN 批准临时词包，或先发布一个词包'
+        : '工坊暂无公开词包，请先发布一个词包')
+      return
+    }
+    const pack = await request<PackDetail>('/packs/' + items[0].id)
     await select(pack)
     return pack
   }
-  // Remote and paused workshops are read-only to the test. Never change moderation policy.
-  if (!local || !policy.accepting) {
-    t.diagnostic('远程或暂停投稿模式，使用内置公开词包')
-    return useBuiltIn()
-  }
+  // 远程和暂停投稿的工坊只读。三人局不检查审核流程，无权批准时直接使用公开词包。
+  if (!local || !policy.accepting || (!unavailable && !policy.autoApprove && !token)) return usePublic()
 
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${crypto.randomUUID()}` }
   const draft: PackInput = {
@@ -126,11 +118,10 @@ async function chooseWorkshopPack(
     assert.equal(current.status, policy.autoApprove ? 'published' : 'pending')
     if (current.status === 'pending') {
       await request(path, {}, 404)
-      await unavailable(current.id)
-      const token = process.env.TEST_WORKSHOP_ADMIN_TOKEN
+      await unavailable?.(current.id)
       if (!token) {
-        t.diagnostic('手审模式，已验证待审词包不可用，改用内置公开词包')
-        return await useBuiltIn()
+        t.diagnostic('手审模式，已验证待审词包不可用，改用工坊公开词包')
+        return await usePublic()
       }
       if (!/^[!-~]{32,}$/.test(token)) throw new Error('本地测试管理口令格式无效')
       current = await request<PackDetail>('/admin' + path, {
@@ -142,6 +133,7 @@ async function chooseWorkshopPack(
     const release = await request<PackDetail>(path)
     assert.deepEqual(release.words, draft.words)
     await select(release)
+    if (!unavailable) return release
 
     // Use completely different words to catch accidental reads of a newer or unapproved revision.
     const update = { ...draft, title: '临时修订', revision: current.revision, words: draft.words.map(w => '新' + w) }
@@ -160,7 +152,7 @@ async function chooseWorkshopPack(
     return release
   } finally {
     await request(`${path}?revision=${current.revision}`, { method: 'DELETE', headers })
-    await unavailable(current.id)
+    await unavailable?.(current.id)
   }
 }
 
@@ -177,7 +169,7 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
   assert.notEqual(host.room.me, guest.room.me)
   const peers = [host, guest]
 
-  async function play(actor: typeof host, action: GameAction | { type: 'pack'; id: string }) {
+  async function play(actor: typeof host, action: RoomAction<'headwords'>) {
     const version = actor.room.version
     const updates = peers.map(peer => nextState(peer.socket))
     actor.socket.send(JSON.stringify({ ...action, version } satisfies ClientMessage))
@@ -194,8 +186,28 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
     }
   }
 
-  await play(host, { type: 'deck', deck: 'animals' })
-  assert.equal(guest.room.deck, 'animals')
+  async function denied(actor: typeof host, action: RoomAction<'headwords'>, reason: RegExp) {
+    const update = nextMessage(actor.socket)
+    actor.socket.send(JSON.stringify({ ...action, version: actor.room.version } satisfies ClientMessage))
+    const message = await update
+    assert.equal(message.type, 'error')
+    assert.ok(!message.fatal)
+    assert.match(message.message, reason)
+  }
+
+  assert.equal(joined.pack, null)
+  await denied(host, { type: 'start' }, /词包/)
+  const pack = await chooseWorkshopPack(t, async ({ id, title, author, count }) => {
+    await denied(guest, { type: 'pack', id }, /房主/)
+    await play(host, { type: 'pack', id })
+    for (const peer of peers) {
+      assert.deepEqual(peer.room.pack, { id, title, author, count })
+      assert.deepEqual(peer.room.choices, [])
+    }
+  }, id => denied(host, { type: 'pack', id }, /不存在|已删除|下架|未发布/))
+  if (!pack) return
+
+  // 临时词包删除后，房间仍可用已选版本开局和重开。
   await play(host, { type: 'start' })
   const [first, second] = host.room.turn === host.room.me ? [host, guest] : [guest, host]
   assert.equal(first.room.turn, first.room.me)
@@ -207,7 +219,7 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
     assert.equal(peer.room.phase, 'playing')
     assert.equal(Object.keys(peer.room.words).length, 1)
     assert.equal(peer.room.words[peer.room.me], undefined)
-    assert.equal(peer.room.choices.length, 64)
+    assert.deepEqual(peer.room.choices, pack.words)
     assert.ok(peer.room.choices.includes(hiddenWord))
   }
 
@@ -247,27 +259,8 @@ test('双人联机 · 私密发词、重连保留选项、轮换、点选猜词�
   assert.deepEqual(guest.room.solved, [second.room.me, firstId])
   assert.equal(guest.room.lastGuess, null)
 
-  async function denied(actor: typeof host, id: string, reason: RegExp) {
-    const update = nextMessage(actor.socket)
-    actor.socket.send(JSON.stringify({ type: 'pack', id, version: actor.room.version } satisfies ClientMessage))
-    const message = await update
-    assert.equal(message.type, 'error')
-    assert.ok(!message.fatal)
-    assert.match(message.message, reason)
-  }
-
-  const pack = await chooseWorkshopPack(t, async ({ id, title, author, count }) => {
-    await denied(guest, id, /房主/)
-    await play(host, { type: 'pack', id })
-    for (const peer of peers) {
-      assert.deepEqual(peer.room.pack, { id, title, author, count })
-      assert.deepEqual(peer.room.choices, [])
-    }
-  }, id => denied(host, id, /不存在|已删除|下架|未发布/))
-
-  // The room owns its snapshot even after the temporary listing is deleted.
   await play(host, { type: 'start' })
-  await denied(host, pack.id, /等待室/)
+  await denied(host, { type: 'pack', id: pack.id }, /等待室/)
   for (const peer of peers) {
     assert.equal(peer.room.phase, 'playing')
     assert.equal(peer.room.pack?.id, pack.id)
@@ -291,12 +284,14 @@ test('三人联机 · 重连与房主交接，剩一人回等待室', { timeout:
   const waitForGrace = process.env.TEST_GRACE === '1'
 
   // The third seat stays online throughout, so it sees every transition.
-  async function play(actor: typeof first, action: GameAction | { type: 'leave' }) {
+  async function play(actor: typeof first, action: RoomAction<'headwords'>) {
     const update = nextState(observer.socket)
     actor.socket.send(JSON.stringify({ ...action, version: observer.room.version } satisfies ClientMessage))
     observer.room = await update
   }
 
+  const pack = await chooseWorkshopPack(t, ({ id }) => play(first, { type: 'pack', id }))
+  if (!pack) return
   await play(first, { type: 'start' })
   const word = observer.room.words[first.room.me]
   const offline = nextState(observer.socket)

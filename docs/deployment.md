@@ -18,6 +18,8 @@ node -e "require('node:fs').writeFileSync('.dev.vars','WORKSHOP_ADMIN_TOKEN='+re
 
 ## 更新正式站点
 
+应用 `0004_remove_builtin_packs.sql` 前，确认「头顶有词」工坊已有公开的玩家投稿。此迁移移除三份系统预置词包。如果工坊为空，新桌需要等首份投稿公开后才能开局。
+
 1. 运行 `pnpm exec wrangler whoami` 核对账号。未登录时，运行 `pnpm exec wrangler login --device` 完成设备授权。
 2. 检查 [D1 迁移](../migrations/)。运行 `pnpm exec wrangler d1 migrations list DB --remote` 查看待应用的迁移。核对正式库和 SQL 后，按需执行 `pnpm exec wrangler d1 migrations apply DB --remote`。
 3. 运行 `pnpm run deploy`。脚本先运行 `pnpm run verify`，再发布 Worker 和静态文件。普通更新会沿用已有的 Worker Secret。
