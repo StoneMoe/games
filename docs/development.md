@@ -26,7 +26,7 @@ pnpm exec openspec status --change add-room-spectators
 | `pnpm dev` | 构建前端，应用本地 D1 迁移，在 8787 端口启动 Wrangler。 |
 | `pnpm ui` | 在第二个终端启动 Vite 热更新，代理 API 和 WebSocket 到 8787。 |
 | `pnpm run check` | 检查 Vue 和 Worker 的 TypeScript 类型。 |
-| `pnpm test` | 使用 Node 内置测试框架验证名片、游戏规则、工坊权限和审核流程。测试数据库使用内存 SQLite。 |
+| `pnpm test` | 使用 Node 内置测试框架验证名片、游戏规则、排行榜、工坊权限和审核流程。测试数据库使用内存 SQLite。 |
 | `pnpm run test:physics` | 用 Three.js 和 Rapier 验证水中套圈的喷流、碰撞、穿柱计分与重力转换。 |
 | `pnpm run test:rooms` | 连接已启动的服务，运行两个游戏的双人和三人 WebSocket 对局。 |
 | `pnpm build` | 生成前端静态文件。可刷新 8787 查看，或用 `pnpm exec wrangler deploy --dry-run` 检查打包结果与绑定。 |
@@ -46,6 +46,19 @@ pnpm exec openspec status --change add-room-spectators
 
 评估下载量时，按首次打开大厅、进入联机房间和启动单机游戏分别查看浏览器的网络请求。联机房间应按需加载三维模块，避开套圈物理库。场景优先使用低面数模型和本地生成的纹理，离开时停止绘制并释放资源。
 
+## 游戏界面怎么取舍
+
+先想清楚玩家现在看哪里、下一步要做什么、做完怎样知道结果。分别看等待、操作和结算时的画面。试着拿掉一个元素，如果玩家仍能判断局势并完成操作，就删掉它，或让玩家需要时再打开。
+
+| 玩家需要 | 界面做法 | 游戏中的例子 |
+| --- | --- | --- |
+| 持续观察 | 给关键状态留固定位置。平时弱化，发生变化时突出 | 名牌标出当前玩家。套圈倒计时固定在两键之间，最后 15 秒变色 |
+| 现在就操作 | 用短提示引导视线，按钮保持原位。只显示能执行的操作 | 轮到自己时收起浏览中的词册或牌面。首次喷水后收起开局提示 |
+| 确认操作结果 | 在发生变化的地方反馈。短暂事件及时消退，会影响下一步的结果继续保留 | 猜错短暂标在头像上，猜中保留名次。套中时在圆环处显示得分，连击结束后收起进度 |
+| 偶尔查阅或设置 | 优先让玩家直接点场景中的对象，其他功能收进菜单或暂停页 | 点头像转向，点自己回正。点公共牌看详情，从「更多」查本手记录，暂停后调音效 |
+
+共享操作方式时，保留各游戏的判断依据。猜词按猜中顺序上榜，德州按座次行动，所以筹码变化时名牌不换位。缩小屏幕时先收起次要文字，保留能认出自己和当前玩家的标记。检查满桌、长昵称和横竖屏切换时，提示是否遮住目标，按钮是否跳位。开启减少动态效果后，静止画面也应能说明轮到谁。
+
 ## 添加新游戏
 
 先为新游戏定义规则和场景，在 [shared/catalog.ts](../shared/catalog.ts) 中声明稳定的游戏 ID、模式、人数、分类、时长和工坊内容类型，在 [client/games.ts](../client/games.ts) 中注册封面和玩法说明。
@@ -64,3 +77,13 @@ pnpm exec openspec status --change add-room-spectators
 ### 工坊分区
 
 在游戏目录中用 `kind: null` 关闭创作，或用 `kind: 'word-pack'` 启用词包。所有工坊接口都必须指定 `gameId` 查询参数，如 `/api/workshop/packs?gameId=headwords`。分享链接使用 `?game=headwords&pack=<词包 ID>`。D1 按 `game_id` 分别保存作品和发布设置。若要支持地图等新内容类型，需补充协议、编辑器、服务端校验和游戏载入逻辑。
+
+### 接入排行榜
+
+每款游戏有一个独立的个人最佳榜。大厅、分享链接、同分排名、凭据和撤榜由平台处理。接入游戏时先确定成绩如何比较，以及服务端能用什么依据校验成绩。
+
+1. 在[游戏目录](../shared/catalog.ts)设置 `leaderboard`。用 `null` 关闭，积分榜可用 `{ order: 'desc', unit: '分' }`，用时榜可用 `{ order: 'asc', unit: '毫秒' }`。大厅按目录提供已开放的分区。
+2. 在服务端游戏目录实现结算校验，并注册到 [scorers](../server/leaderboard.ts)。校验函数返回整数成绩，无效时返回 `null`。联机游戏接入时应以房间服务确认的结算为准。
+3. 在结算界面使用 [Leaderboard](../client/Leaderboard.vue)，传入 `gameId` 和可选的 `attempt`。其中 `score` 供本机显示，`result` 是服务端校验所需的对局结果。省略 `attempt` 时只显示榜单和已有的个人纪录。切换游戏时用游戏 ID 作为组件的 `key`。
+
+[套圈校验](../server/games/waterfever/index.ts)使用[共享规则](../shared/games/waterfever.ts)重算得分。浏览器提供套中事件，服务端无法证明真实的物理碰撞，成绩适合休闲比较。[排行榜测试](../tests/leaderboard.test.ts)还用临时的计时游戏验证了低用时优先和跨游戏隔离。

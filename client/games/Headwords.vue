@@ -7,7 +7,7 @@ import { send, sending, connecting } from '../socket'
 import Modal from '../Modal.vue'
 import RoomTable from './table/RoomTable.vue'
 import WordBook from './table/WordBook.vue'
-import WordSeats from './table/WordSeats.vue'
+import TurnCue from './table/TurnCue.vue'
 import { rankedPlayers } from './table/layout'
 
 const props = defineProps<{ room: RoomView<'headwords'> }>()
@@ -25,7 +25,6 @@ const paused = computed(() => online.value < 2 || !current.value?.online)
 const canGuess = computed(() => props.room.turn === props.room.me && !paused.value)
 const icons = { mixed: Shuffle, animals: PawPrint, food: ChefHat, objects: Package, jobs: BriefcaseBusiness }
 const deckName = computed(() => props.room.pack?.title || decks[props.room.deck] + '词库')
-const cue = ref<HTMLElement>()
 const recentGuess = ref<RoomView<'headwords'>['lastGuess']>(null)
 const title = computed(() => {
   if (waiting.value) {
@@ -46,21 +45,6 @@ watch([() => props.room.lastGuess?.id, () => props.room.turn, () => props.room.p
   onCleanup(() => window.clearTimeout(timer))
 })
 
-// 以提示的最终位置为基准。转场时不移动按钮，也不阻止点击桌上的词册。
-watch(canGuess, active => {
-  const el = cue.value
-  if (!active || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const rect = el.getBoundingClientRect()
-  const x = (innerWidth - rect.width) / 2 - rect.left
-  const y = (innerHeight - rect.height) / 2 - rect.top
-  const center = 'translate(' + x + 'px,' + y + 'px)'
-  el.animate([
-    { transform: center + ' scale(1.12)', opacity: 0, offset: 0 },
-    { transform: center + ' scale(1.65)', opacity: 1, offset: .15 },
-    { transform: center + ' scale(1.58)', offset: .58, easing: 'cubic-bezier(.42,0,.17,1)' },
-    { transform: 'none', offset: 1 },
-  ], { duration: 1420 })
-}, { flush: 'post' })
 function open() {
   modal.value = waiting.value ? 'deck' : finished.value ? 'rank' : 'book'
 }
@@ -81,14 +65,11 @@ watch(canGuess, () => { if (modal.value === 'book') modal.value = undefined })
 </script>
 
 <template>
-  <RoomTable :room="room" :title="title" @rules="emit('rules')" @center="open">
-    <template #seats="{players,look}">
-      <WordSeats :room="room" :players="players" :guess="recentGuess" @look="look"/>
-    </template>
+  <RoomTable :room="room" :title="title" :guess="recentGuess" @rules="emit('rules')" @center="open">
     <template #signal>
       <div class="signals" role="status">
-        <p v-if="recentGuess?.playerId===room.me && !paused" :key="recentGuess.id" class="feedback">{{recentGuess.correct?'猜中了！':'没猜中'}}</p>
-        <h2 v-else-if="canGuess" ref="cue" class="turn-cue">轮到你了</h2>
+        <p v-if="recentGuess?.playerId===room.me && !paused" :key="recentGuess.id" class="turn-cue feedback">{{recentGuess.correct?'猜中了！':'没猜中'}}</p>
+        <TurnCue v-else :active="canGuess"/>
       </div>
     </template>
     <template v-if="waiting">
@@ -120,15 +101,7 @@ watch(canGuess, () => { if (modal.value === 'book') modal.value = undefined })
   </Modal>
 </template>
 <style scoped>
-.turn-cue,.feedback{
-  font-size:clamp(17px,min(2.7vh,5.6vw),24px);letter-spacing:.06em;line-height:1.3;
-  width:fit-content;margin:0 auto clamp(9px,1.65vh,17px);padding:6px 18px;border-radius:28px;
-  color:#ffe5a1;background:linear-gradient(160deg,#5c3a2df5,#352320f5);
-  border:1px solid #efc98e;box-shadow:0 3px 0 #392119b5,0 6px 22px #25131152,inset 0 0 0 3px #ffd69817;
-}
-.turn-cue:before,.turn-cue:after{content:'✦';font-size:.72em;margin:0 .6em;color:#efbc6f;vertical-align:.11em}
 .feedback{animation:arrive .16s ease-out}
-.desk-buttons .wood-button.browse{min-width:0;background:var(--deep);color:var(--parchment);border:1px solid var(--edge);box-shadow:0 3px #35251b80;font-size:15px;height:42px;border-radius:22px}
 .packs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px auto 4px}
 .packs button{position:relative;border:1px solid #d7b894;border-radius:12px;display:grid;justify-items:center;gap:9px;background:#f6e1c4;box-shadow:0 4px #bb8964;padding:18px 3px}
 .packs button:nth-child(even){transform:rotate(2deg)}

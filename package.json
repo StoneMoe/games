@@ -8,7 +8,7 @@
     "ui": "vite --host 127.0.0.1",
     "build": "vite build",
     "check": "vue-tsc --noEmit && tsc -p tsconfig.worker.json",
-    "test": "node --test tests/profile.test.ts tests/game.test.ts tests/workshop.test.ts tests/hands.test.ts tests/holdem.test.ts tests/waterfever.test.ts",
+    "test": "node --test tests/profile.test.ts tests/game.test.ts tests/workshop.test.ts tests/leaderboard.test.ts tests/hands.test.ts tests/holdem.test.ts tests/waterfever.test.ts",
     "test:rooms": "node --test tests/rooms.test.ts tests/poker-rooms.test.ts",
     "test:physics": "node tests/waterfever-physics.ts",
     "spec:list": "openspec list --specs",

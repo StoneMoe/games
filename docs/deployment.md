@@ -1,6 +1,6 @@
 # 部署到 Cloudflare Workers Free
 
-[正式站点](https://game.iii.moe/) 使用 Worker `games`，仅绑定自定义域名 `game.iii.moe`，已关闭 workers.dev 和预览网址。三款游戏共用静态资源服务。两款联机游戏使用 `games_GameRoom` 房间命名空间，水中套圈在玩家的浏览器中运行。工坊使用亚太区 D1 数据库 `games-workshop`。
+[正式站点](https://game.iii.moe/) 使用 Worker `games`，仅绑定自定义域名 `game.iii.moe`，已关闭 workers.dev 和预览网址。三款游戏共用静态资源服务。两款联机游戏使用 `games_GameRoom` 房间命名空间，水中套圈在玩家的浏览器中运行。工坊与排行榜共用亚太区 D1 数据库 `games-workshop`，数据分表保存。
 
 [wrangler.jsonc](../wrangler.jsonc) 中的 `database_id` 指向正式库。`pnpm dev` 在本地初始化独立的 SQLite 数据库。本地和正式环境的作品、审核设置及管理员口令相互独立。
 
@@ -44,6 +44,6 @@ node -e "require('node:fs').writeFileSync('.dev.vars','WORKSHOP_ADMIN_TOKEN='+re
 
 ## 免费额度与可用性
 
-静态资源由 Workers Static Assets 提供，`/api/*` 请求优先路由到 Worker。房间使用 WebSocket Hibernation，在状态变化时写入快照，通过 Alarm 管理过期时间。建房、连接、投稿和管理员登录失败均有限流。
+静态资源由 Workers Static Assets 提供，`/api/*` 请求优先路由到 Worker。房间使用 WebSocket Hibernation，在状态变化时写入快照，通过 Alarm 管理过期时间。建房、连接、投稿、管理员登录失败和排行榜写入均有限流。
 
 在控制台查看 [Workers](https://developers.cloudflare.com/workers/platform/pricing/)、[Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) 和 [D1](https://developers.cloudflare.com/d1/platform/pricing/) 的用量。超出免费额度时请求或写入可能失败。面向中国大陆玩家时，请用实际网络验证可访问性和延迟。

@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { catalog, isWordPackGame, type RoomGameId } from '../shared/catalog.ts'
+import { isAvatar, playerName } from '../shared/profile.ts'
+import { uuid } from './http.ts'
 import type { ClientMessage, Identity, Player, RoomView, ServerMessage } from '../shared/protocol.ts'
 import { gameFor, type GameState } from './registry.ts'
 import { loadPack } from './workshop.ts'
@@ -8,15 +10,12 @@ const GRACE = 30_000
 const RESERVE_SEAT = 5 * 60_000
 const EMPTY_TTL = 2 * 60 * 60_000
 const IDLE_TTL = 24 * 60 * 60_000
-const UUID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
 
 export function identityOf(value: unknown): Identity | null {
   if (value == null || typeof value !== 'object') return null
   const { name, avatar, token } = value as Identity
-  if (typeof token !== 'string' || !UUID.test(token) || typeof name !== 'string' ||
-      !Number.isInteger(avatar) || avatar < 0 || avatar > 7) return null
-  const cleaned = name.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()
-  if (!cleaned || [...cleaned].length > 10) return null
+  const cleaned = playerName(name)
+  if (!cleaned || !isAvatar(avatar) || typeof token !== 'string' || !uuid.test(token)) return null
   return { token: token.toLowerCase(), name: cleaned, avatar }
 }
 

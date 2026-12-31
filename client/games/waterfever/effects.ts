@@ -8,7 +8,7 @@ export type CelebrationKind = 'fever' | 'jackpot';
 type Celebration = { kind: CelebrationKind; age: number; stopped: number; duration: number };
 export type Effects = ReturnType<typeof createEffects>;
 
-export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, tank: HTMLElement,
+export function createEffects(canvas: HTMLCanvasElement, tank: HTMLElement,
   onReelStop: (index: number, kind: CelebrationKind) => void) {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('水箱特效初始化失败');
@@ -19,7 +19,6 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
   let waves: Wave[] = [];
   let flash = 0;
   let celebration: Celebration | null = null;
-  let bannerTimer: number | undefined;
   let width = 0;
   let height = 0;
   let impact = 0;
@@ -38,20 +37,6 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
   observer.observe(canvas);
   resize();
 
-  function announce(title: string, subtitle?: string) {
-    banner.textContent = title;
-    if (subtitle) {
-      const small = document.createElement('small');
-      small.textContent = subtitle;
-      banner.appendChild(small);
-    }
-    banner.classList.remove('show');
-    void banner.offsetWidth;
-    banner.classList.add('show');
-    clearTimeout(bannerTimer);
-    bannerTimer = window.setTimeout(() => banner.classList.remove('show'), 2400);
-  }
-
   function burst(x: number, y: number, points: number | null, color: string, big = false) {
     const amount = reducedMotion ? 8 : big ? 110 : 45;
     for (let i = 0; i < amount; i++) {
@@ -66,17 +51,16 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
 
   function celebrate(kind: CelebrationKind) {
     celebration = { kind, age: 0, stopped: 0, duration: kind === 'jackpot' ? 4.4 : 3.6 };
-    if (!reducedMotion) flash = 0.15;
+    if (!reducedMotion && kind === 'jackpot') flash = 0.15;
   }
 
-  function stopReel(index: number, kind: CelebrationKind) {
-    const size = reelSize();
-    const x = width / 2 + (index - 1) * size * 0.98;
-    const y = height * 0.43 + size * 1.1;
-    const final = index === 2;
-    const color = kind === 'jackpot' ? '#ffe59a' : '#ff9de2';
-    burst(x, y, null, color, final);
+  function stopReel(index: number, kind: CelebrationKind, size: number, y: number) {
     onReelStop(index, kind);
+    if (kind === 'fever') return;
+    const x = width / 2 + (index - 1) * size * 0.98;
+    const final = index === 2;
+    const color = '#ffe59a';
+    burst(x, y, null, color, final);
     if (reducedMotion) return;
     impact = Math.min(width / 80, 8) * (final ? 1 : .5);
     flash = final ? 0.3 : 0.12;
@@ -86,23 +70,32 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
     }
     burst(width * 0.1, height * 0.65, null, '#abf5d5', true);
     burst(width * 0.9, height * 0.65, null, color, true);
-    announce(kind === 'jackpot' ? 'JACKPOT' : 'FEVER TIME', kind === 'jackpot' ? 'PERFECT CATCH   +3000' : '得分翻倍');
   }
 
-  function drawCelebration(dt: number) {
+  function drawCelebration(dt: number, area: NearMissArea) {
     if (!celebration) return;
     celebration.age += dt;
     const { age, duration, kind } = celebration;
     if (age > duration) { celebration = null; return; }
+    // FEVER 期间仍要瞄准，转轮只占水面上方的提示区。集齐圆环后再用整屏庆祝。
+    const band = area.bottom - area.top;
+    const size = kind === 'fever' ? Math.min(band * .56, 36) : Math.min(width * .14, height * .2, 96);
+    const y = kind === 'fever' ? area.top + band / 2 : height * .43 + size * 1.1;
     // 停轮音效和爆发由同一个动画时钟触发，暂停时不会提前播放。
     while (celebration.stopped < 3 && age >= stopTimes[celebration.stopped]) {
-      stopReel(celebration.stopped++, kind);
+      stopReel(celebration.stopped++, kind, size, y);
     }
     const fade = Math.min(1, age * 5, (duration - age) * 3);
-    const cx = width / 2;
-    const cy = height * 0.43;
+    if (kind === 'jackpot') drawRays(age, fade);
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(width / 2, y);
+    drawReels(age, fade, kind, size);
+    ctx.restore();
+  }
+
+  function drawRays(age: number, fade: number) {
+    ctx.save();
+    ctx.translate(width / 2, height * .43);
     ctx.globalAlpha = fade * (age > stopTimes[2] ? 0.34 : 0.2);
     for (let i = 0; i < 24; i++) {
       const angle = i / 24 * Math.PI * 2 + (reducedMotion ? 0 : age * 0.24);
@@ -112,17 +105,10 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
       ctx.lineTo(Math.cos(angle + 0.035) * width, Math.sin(angle + 0.035) * width);
       ctx.closePath(); ctx.fill();
     }
-    drawReels(age, fade, kind);
-    ctx.restore(); ctx.textBaseline = 'alphabetic';
+    ctx.restore();
   }
 
-  // 777 转轮属于中奖反馈，保留与 FEVER 和 JACKPOT 同步的停轮动画。
-  function reelSize() {
-    return Math.min(width * .14, height * .2, 96);
-  }
-
-  function drawReels(age: number, fade: number, kind: CelebrationKind) {
-    const size = reelSize();
+  function drawReels(age: number, fade: number, kind: CelebrationKind, size: number) {
     ctx.globalAlpha = fade;
     ctx.font = `italic 900 ${size * .9}px system-ui, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -133,7 +119,7 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
       const slam = reducedMotion || sinceStop < 0 ? 1 : 1 + Math.exp(-sinceStop * 9) * 0.45;
       const digit = spinning ? String((Math.floor(age * 28) + i * 3) % 10) : '7';
       ctx.save();
-      ctx.translate(x, size * 1.1);
+      ctx.translate(x, 0);
       ctx.scale(slam, slam);
       ctx.fillStyle = '#fff9e6'; ctx.strokeStyle = '#252328'; ctx.lineWidth = Math.max(2, size * .05);
       ctx.shadowColor = '#252328'; ctx.shadowOffsetY = 3;
@@ -227,7 +213,7 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
 
   function render(dt: number, fever: boolean, nearMissArea: NearMissArea) {
     ctx.clearRect(0, 0, width, height);
-    drawCelebration(dt);
+    drawCelebration(dt, nearMissArea);
     drawParticles(dt); drawWaves(dt); drawLabels(dt);
     drawNearMiss(dt, nearMissArea);
     if (flash > 0) {
@@ -248,9 +234,6 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
     nearMissAge = 3;
     tank.style.translate = '';
     tank.classList.remove('fever');
-    clearTimeout(bannerTimer);
-    banner.classList.remove('show');
-    banner.textContent = '';
   }
 
   function dispose() {
@@ -258,5 +241,5 @@ export function createEffects(canvas: HTMLCanvasElement, banner: HTMLElement, ta
     reset();
     canvas.width = canvas.height = 0;
   }
-  return { burst, announce, celebrate, nearMiss, render, reset, dispose };
+  return { burst, celebrate, nearMiss, render, reset, dispose };
 }

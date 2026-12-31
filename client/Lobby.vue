@@ -83,7 +83,7 @@ function submit() {
         </div>
       </template>
       <template v-if="solo">
-        <p class="muted">点按屏幕或使用键盘，手机还可以开启重力感应。最高分保存在当前浏览器。</p>
+        <p v-if="gameId && games[gameId].intro" class="muted">{{games[gameId].intro}}</p>
         <button class="btn primary" @click="emit('play')"><Play fill="currentColor"/>开始游戏</button>
         <button class="link back" @click="emit('back')"><ArrowLeft/>返回大厅</button>
       </template>

@@ -4,8 +4,8 @@ context: |
   games 是免注册的浏览器游戏平台，运行在 Cloudflare Workers 免费套餐上。
   Vue 3 和 TypeScript 构建共用大厅。单机游戏在浏览器中运行。
   每个联机房间由独立的 SQLite Durable Object 管理，通过 WebSocket 同步状态。
-  D1 保存创意工坊内容和审核设置。
-  玩家名片、房间会话、工坊作者凭据及管理员权限相互独立。
+  D1 按游戏保存排行榜成绩、创意工坊内容和审核设置。
+  玩家名片、房间会话、排行榜凭据、工坊作者凭据及管理员权限相互独立。
   用简体中文撰写正文，保留 OpenSpec 的英文结构标题及 MUST、WHEN、THEN 等关键字。
 
 rules:

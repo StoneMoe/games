@@ -46,13 +46,15 @@ export function seatNote(room: RoomView<'holdem'>, seat: PokerSeat) {
 
 function caption(room: RoomView, p: Player) {
   if (!p.online) return '暂时离线'
-  if (room.phase === 'waiting') return ''
-  if (room.gameId === 'headwords') return ''
+  if (room.gameId !== 'holdem' || room.phase === 'waiting') return ''
   const seat = room.seats.find(s => s.id === p.id)!
-  const badge = room.dealer === p.id ? 'D · ' : room.sb === p.id ? '小盲 · ' : room.bb === p.id ? '大盲 · ' : ''
-  const action = seatNote(room, seat)
-  const blind = action.startsWith('小盲 ') || action.startsWith('大盲 ')
-  return (blind && room.dealer !== p.id ? '' : badge) + seat.stack + ' · ' + action
+  if (room.phase === 'finished') {
+    const won = gains(room, p.id)
+    return won ? '赢得 ' + won : ''
+  }
+  if (room.turn === p.id) return '行动中'
+  if (seat.status === 'allin') return '全下'
+  return seat.status === 'active' && seat.bet ? '已下 ' + seat.bet : ''
 }
 
 // 沿圆桌取点，按眼睛到座位的视角均分，让近处的同桌不遮住远处的角色。
@@ -136,6 +138,8 @@ function seatLabels(parent: Group, room: RoomView, seat: Seat, p: Player) {
   const scale = Math.min(1, (4.5 - z) / 7.6)
   const width = Math.min(1.51, size * (room.players.length >= 7 ? 1.09 : 1.26)) * scale
   const sub = caption(room, p)
+  // 牌桌已有座位表，只给行动、下注和获奖者挂提示。同头像时保留姓名以便辨认。
+  if (poker && !sub && !room.players.some(other => other.id !== p.id && other.avatar === p.avatar)) return group
   const tag = nameplate(p.name, sub, active, width, p.id === room.host)
   tag.rotation.set(-.28, -theta, 0, 'YXZ')
   const depth = poker ? .24 : .92

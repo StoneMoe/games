@@ -1,12 +1,11 @@
-import { createPhysics, STEP, RING_COUNT, type Physics, type Ring, type Peg } from './physics.ts'
+import { Round, JACKPOT_POINTS, type WaterfeverResult } from '../../../shared/games/waterfever.ts'
+import { createPhysics, STEP, type Physics, type Ring, type Peg } from './physics.ts'
 import { createScene, type TankScene } from './scene.ts'
 import { createEffects, type Effects } from './effects.ts'
 import { createAudio } from './audio.ts'
 import { createJetPulses } from './jets.ts'
-import { Round, JACKPOT_POINTS } from './round.ts'
 
 const bestKey = 'games.waterfever.best'
-const idleHint = '按下任意喷水键开始'
 
 function readBest() {
   try {
@@ -16,22 +15,22 @@ function readBest() {
   return 0
 }
 
-export type GameState = Pick<Round, 'score' | 'caught' | 'remaining' | 'combo' | 'multiplier' | 'energy' | 'feverRemaining'> & {
+export type GameState = Pick<Round, 'score' | 'caught' | 'remaining' | 'jackpot'
+  | 'combo' | 'comboRemaining' | 'comboMultiplier' | 'energy' | 'feverRemaining'> & {
   phase: 'loading' | 'idle' | 'playing' | 'paused' | 'finished'
   best: number
-  feedback: string
+  newBest: boolean
 }
 
 type GameOptions = {
   container: HTMLElement
   canvas: HTMLCanvasElement
-  banner: HTMLElement
   tank: HTMLElement
   gravity: () => { x: number; y: number; z: number }
   onState: (state: GameState) => void
 }
 
-export function createGame({ container, canvas, banner, tank, gravity, onState }: GameOptions) {
+export function createGame({ container, canvas, tank, gravity, onState }: GameOptions) {
   const audio = createAudio()
   const jets = createJetPulses()
   let physics: Physics
@@ -45,15 +44,15 @@ export function createGame({ container, canvas, banner, tank, gravity, onState }
   let nextUpdate = 0
   let celebration = 0
   let best = readBest()
-  let round = new Round(RING_COUNT)
-  let feedback = ''
+  let newBest = false
+  let round = new Round()
 
   let phase: GameState['phase'] = 'loading'
 
   function publish() {
     if (disposed) return
-    const { score, caught, remaining, combo, multiplier, energy, feverRemaining } = round
-    onState({ phase, score, best, caught, remaining, combo, multiplier, energy, feverRemaining, feedback })
+    const { score, caught, remaining, jackpot, combo, comboRemaining, comboMultiplier, energy, feverRemaining } = round
+    onState({ phase, score, best, newBest, caught, remaining, jackpot, combo, comboRemaining, comboMultiplier, energy, feverRemaining })
   }
 
   function scoreRing(ring: Ring, peg: Peg) {
@@ -61,28 +60,23 @@ export function createGame({ container, canvas, banner, tank, gravity, onState }
     const points = round.catchRing(peg.points)
     if (round.score > best) {
       best = Math.max(readBest(), round.score)
+      newBest = round.score === best
       try { localStorage.setItem(bestKey, String(best)) }
       catch { /* The current session still keeps its high score. */ }
     }
     const p = scene.project(ring.body.translation())
     effects.burst(p.x, p.y, points, `#${ring.color.toString(16).padStart(6, '0')}`)
     audio.score(round.combo)
-    feedback = `${round.combo > 1 ? round.combo + ' 连击 · ' : ''}套中 +${points}`
     if (round.jackpot) {
       const center = scene.project({ x: 0, y: 3.2, z: 0 })
-      feedback = `集齐全部圆环，奖励 ${JACKPOT_POINTS} 分`
-      effects.announce('JACKPOT', feedback)
       effects.celebrate('jackpot')
       effects.burst(center.x, center.y, JACKPOT_POINTS, '#ffdc91', true)
       audio.jackpot()
       // Use the effects clock. Slow frames must not cut the final reel short.
       celebration = 4.5
     } else if (round.energy === 0) {
-      effects.announce('FEVER TIME', '得分翻倍')
       effects.celebrate('fever')
       audio.jackpot()
-    } else if (round.combo > 1) {
-      effects.announce(`${round.combo} COMBO`, `连击加成 ×${round.multiplier}`)
     }
     nextUpdate = 0
   }
@@ -94,7 +88,6 @@ export function createGame({ container, canvas, banner, tank, gravity, onState }
       physics.reset()
       phase = 'playing'
       lastFrame = performance.now()
-      feedback = '每按一次，喷出一股水流'
     }
     if (phase !== 'playing') return
     audio.unlock()
@@ -124,11 +117,11 @@ export function createGame({ container, canvas, banner, tank, gravity, onState }
     effects.reset()
     audio.reset()
     physics.reset(true)
-    round = new Round(RING_COUNT)
+    round = new Round()
     accumulator = 0
     celebration = 0
     phase = 'idle'
-    feedback = idleHint
+    newBest = false
     publish()
   }
 
@@ -185,10 +178,9 @@ export function createGame({ container, canvas, banner, tank, gravity, onState }
         return
       }
       physics = simulation
-      effects = createEffects(canvas, banner, tank, audio.reelStop)
+      effects = createEffects(canvas, tank, audio.reelStop)
       scene = createScene(container, physics)
       phase = 'idle'
-      feedback = idleHint
       lastFrame = performance.now()
       raf = requestAnimationFrame(frame)
       publish()
@@ -205,5 +197,9 @@ export function createGame({ container, canvas, banner, tank, gravity, onState }
     return enabled
   }
 
-  return { ready: init(), fire, pause, resume, restart, toggleSound, dispose }
+  function result(): WaterfeverResult | undefined {
+    if (phase === 'finished') return { elapsed: round.elapsed, catches: round.catches }
+  }
+
+  return { ready: init(), fire, pause, resume, restart, toggleSound, result, dispose }
 }

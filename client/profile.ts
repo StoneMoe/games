@@ -1,19 +1,15 @@
 import { ref, type Ref } from 'vue'
+import { isAvatar, playerName, type Profile } from '../shared/profile.ts'
 
-export type Profile = { name: string; avatar: number }
+export { cleanName, type Profile } from '../shared/profile.ts'
 
 const key = 'games.profile.v1'
 
-// Match the name displayed by the room, including its Unicode code-point limit.
-export function cleanName(name: string) {
-  return name.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()
-}
-
 function validated(value: Profile): Profile {
-  const name = typeof value?.name === 'string' ? cleanName(value.name) : ''
-  if (!name || [...name].length > 10) throw new Error('昵称需要 1 到 10 个字')
+  const name = playerName(value?.name)
+  if (!name) throw new Error('昵称需要 1 到 10 个字')
   const avatar = value.avatar
-  if (!Number.isInteger(avatar) || avatar < 0 || avatar > 7) throw new Error('请选择头像')
+  if (!isAvatar(avatar)) throw new Error('请选择头像')
   return { name, avatar }
 }
 

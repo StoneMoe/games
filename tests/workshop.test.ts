@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import { timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
-import { URL } from 'node:url'
+import { database } from './db.ts'
 import { loadPack, workshop } from '../server/workshop.ts'
 import { catalog } from '../shared/catalog.ts'
 import type { PackDetail, PackInput, PackList, WorkshopSettings } from '../shared/workshop.ts'
@@ -16,29 +14,8 @@ const draft: PackInput = {
   words: ['百合', '满天星', '向日葵', '风信子', '蝴蝶兰', '樱花', '郁金香', '蒲公英'],
 }
 
-// Run the application SQL and migrations against a fresh SQLite database. Only D1's API is adapted.
 function fixture(t: TestContext) {
-  const db = new DatabaseSync(':memory:')
-  t.after(() => db.close())
-  for (const name of ['0001_workshop', '0002_collections']) {
-    db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
-  }
-  const DB = {
-    prepare(sql: string) {
-      const statement = db.prepare(sql)
-      return {
-        first: async () => statement.get() ?? null,
-        bind(...values: SQLInputValue[]) {
-          return {
-            first: async () => statement.get(...values) ?? null,
-            all: async () => ({ results: statement.all(...values) }),
-          }
-        },
-      }
-    },
-    batch: (statements: { all: () => Promise<unknown> }[]) => Promise.all(statements.map(s => s.all())),
-  } as unknown as Parameters<typeof loadPack>[0]
-
+  const { db, DB } = database(t)
   const secret = crypto.randomUUID()
   const env: Parameters<typeof workshop>[1] = { DB, WORKSHOP_ADMIN_TOKEN: secret }
   async function request<T>(method: string, suffix: string, headers: Record<string, string>, body?: unknown, status = 200): Promise<T> {

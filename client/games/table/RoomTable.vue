@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  ChevronLeft, ChevronRight, CircleHelp, Copy, Crosshair, History, LogOut,
-  Share2, Users, Volume2, VolumeX, Crown, Flag,
+  CircleHelp, Copy, Ellipsis, History, LogOut, Share2, Users, Volume2, VolumeX, Flag,
 } from '@lucide/vue'
 import type { RoomView } from '../../../shared/protocol'
 import { catalog } from '../../../shared/catalog'
@@ -10,23 +9,29 @@ import { copyLink, shareLink, send, connecting, sending } from '../../socket'
 import Avatar from '../../Avatar.vue'
 import Modal from '../../Modal.vue'
 import PlayingCard from '../PlayingCard.vue'
+import TableSeats from './TableSeats.vue'
 import { createTable } from './scene'
 import { seatNote, rankedPlayers, type Pick } from './layout'
 import { createSounds } from './sounds'
 import './table.css'
 
-const props = defineProps<{ room: RoomView; title?: string; hint?: string; note?: string }>()
+const props = defineProps<{
+  room: RoomView
+  title?: string
+  hint?: string
+  guess?: RoomView<'headwords'>['lastGuess']
+}>()
 const emit = defineEmits<{ rules: []; center: []; chips: [] }>()
 const waiting = computed(() => props.room.phase === 'waiting')
 const poker = computed(() => props.room.gameId === 'holdem')
 const host = computed(() => props.room.me === props.room.host)
-const me = computed(() => props.room.players.find(p => p.id === props.room.me)!)
 const online = computed(() => props.room.players.filter(p => p.online).length)
 const canvas = ref<HTMLCanvasElement>()
+const menu = ref<HTMLElement>()
 const failed = ref(false)
 const locked = computed(() => connecting.value || sending.value)
 const dialog = ref<'players' | 'log' | 'leave' | 'end'>()
-const headings = { players: '本桌玩家', log: '本局记录', leave: '要离开房间吗？', end: '要提前结束吗？' }
+const headings = { players: '本桌玩家', log: '本手记录', leave: '要离开房间吗？', end: '要提前结束吗？' }
 const focus = ref('')
 const copy = () => copyLink(shareLink('room', props.room.code))
 const roster = computed(() => props.room.gameId === 'headwords' ? rankedPlayers(props.room) : props.room.players)
@@ -54,7 +59,7 @@ function select(hit: Pick) {
   emit('center')
 }
 function keyboard(e: KeyboardEvent) {
-  if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.ctrlKey) return
+  if (document.querySelector('dialog[open],:popover-open') || e.altKey || e.metaKey || e.ctrlKey) return
   if (e.key === 'ArrowLeft') table?.pan(-.28)
   if (e.key === 'ArrowRight') table?.pan(.28)
   if (e.key === 'Escape') table?.center()
@@ -91,8 +96,9 @@ function actionSound(current: RoomView, old: RoomView) {
 }
 watch(() => props.room, (next, previous) => {
   if (next.phase !== previous.phase && dialog.value !== 'leave') dialog.value = undefined
-  if (next.gameId === 'headwords' && next.turn === next.me && previous.turn !== next.turn && dialog.value === 'players') {
-    dialog.value = undefined
+  if (next.turn === next.me && previous.turn !== next.turn) {
+    menu.value?.hidePopover()
+    if (dialog.value === 'players' || dialog.value === 'log') dialog.value = undefined
   }
   table?.update(next)
   actionSound(next, previous)
@@ -118,16 +124,21 @@ onBeforeUnmount(() => {
       aria-label="第一人称桌面，左右拖动或使用方向键转头，点角色查看座位"></canvas>
     <div class="table-shade"></div>
     <header class="table-header">
-      <button class="table-brand" title="复制房间邀请链接" @click="copy">
+      <button v-if="waiting" class="table-brand" title="复制房间邀请链接" @click="copy">
         <img src="/dice.svg" alt=""/><span>{{catalog[room.gameId].title}}</span><b>{{room.code}}</b><Copy/>
       </button>
       <div class="room-tools">
-        <button title="本桌玩家" aria-label="本桌玩家" @click="showPlayers()"><Users/><span>{{online}} / {{waiting ? 8:room.players.length}}</span></button>
-        <button v-if="poker && !waiting" aria-label="本局记录" title="本局记录" @click="dialog='log'"><History/></button>
-        <button v-if="host && room.gameId==='headwords' && room.phase==='playing'" aria-label="结束本局" title="结束本局" @click="dialog='end'"><Flag/></button>
-        <button aria-label="音效" :aria-pressed="audible" title="音效" @click="toggleSound"><Volume2 v-if="audible"/><VolumeX v-else/></button>
-        <button aria-label="游戏规则" title="怎么玩" @click="emit('rules')"><CircleHelp/></button>
-        <button aria-label="离开" title="离开" @click="dialog='leave'"><LogOut/></button>
+        <button title="本桌玩家" aria-label="本桌玩家" @click="showPlayers()"><Users/><span v-if="waiting">{{online}} / 8</span></button>
+        <button title="更多" aria-label="更多" popovertarget="room-menu"><Ellipsis/></button>
+      </div>
+      <div id="room-menu" ref="menu" class="room-menu" popover @click="menu?.hidePopover()">
+        <small>{{catalog[room.gameId].title}} · {{room.code}}</small>
+        <slot name="menu"/>
+        <button v-if="poker && !waiting" @click="dialog='log'"><History/>本手记录</button>
+        <button @click="emit('rules')"><CircleHelp/>游戏规则</button>
+        <button :aria-pressed="audible" aria-label="音效" @click.stop="toggleSound"><Volume2 v-if="audible"/><VolumeX v-else/>{{audible?'关闭音效':'开启音效'}}</button>
+        <button v-if="host && room.gameId==='headwords' && room.phase==='playing'" @click="dialog='end'"><Flag/>结束本局</button>
+        <button @click="dialog='leave'"><LogOut/>离开房间</button>
       </div>
     </header>
     <div v-if="failed" class="table-error">
@@ -135,30 +146,21 @@ onBeforeUnmount(() => {
       <button class="wood-button gold" @click="send({type:'leave'})">返回大厅</button>
     </div>
     <template v-else>
-      <slot name="seats" :look="look" :players="roster"/>
-      <template v-if="poker">
-        <button class="look left" aria-label="向左看" @click="table?.pan(-.34)"><ChevronLeft/></button>
-        <button class="look right" aria-label="向右看" @click="table?.pan(.34)"><ChevronRight/></button>
-        <button class="recenter" title="视角回正" aria-label="视角回正" @click="table?.center()"><Crosshair/></button>
-        <button class="local-seat" title="查看我的座位" @click="showPlayers(room.me)">
-          <Avatar :index="me.avatar"/><span><bdi>{{me.name}}</bdi><Crown v-if="host"/><small><slot name="self">我的座位</slot></small></span>
-        </button>
-      </template>
+      <TableSeats :room="room" :players="roster" :guess="guess" @look="look"/>
       <div class="play-dock" :class="{active:room.turn===room.me,settled:room.phase==='finished'}">
-        <p v-if="note" class="table-note">{{note}}</p>
         <slot name="signal"/>
         <div v-if="title" :key="room.turn||room.phase" class="turn-legend" aria-live="polite">
           <h2>{{title}}</h2><p v-if="hint">{{hint}}</p>
         </div>
         <div class="desk-buttons">
-          <button v-if="waiting" class="wood-button" @click="copy"><Share2/>邀请好友</button>
+          <button v-if="waiting" class="wood-button" :class="{gold:room.players.length===1}" @click="copy"><Share2/>邀请好友</button>
           <slot/>
         </div>
       </div>
     </template>
     <Modal v-if="dialog" :title="headings[dialog]" @close="dialog=undefined">
       <template v-if="dialog==='players'">
-        <p class="small-copy">点选座位，转头看向朋友。</p>
+        <p class="small-copy">点朋友看向对方，点自己回正。</p>
         <button v-for="p in roster" :key="p.id" class="roster-line"
           :class="{highlight:focus===p.id}" @click="look(p.id)">
           <Avatar :index="p.avatar"/>

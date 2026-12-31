@@ -179,7 +179,7 @@ export function createTable(canvas: HTMLCanvasElement, initial: RoomView, select
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     // 让出常驻名单的宽度，光轴对准剩余空间的中心，仍用完整画布接收拖动和点选。
-    const rail = poker ? 0 : parseFloat(getComputedStyle(canvas).getPropertyValue('--rail'))
+    const rail = parseFloat(getComputedStyle(canvas).getPropertyValue('--rail'))
     camera.setViewOffset(w - rail, h, -rail, 0, w, h)
     narrow = camera.aspect < 1
     const cramped = h < 500

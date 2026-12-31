@@ -1,6 +1,8 @@
 import { isRoomGame } from '../shared/catalog.ts'
 import { GameRoom, identityOf } from './room.ts'
 import { workshop } from './workshop.ts'
+import { leaderboard } from './leaderboard.ts'
+import { readBody, RequestError } from './http.ts'
 
 export { GameRoom }
 
@@ -10,6 +12,7 @@ type Env = {
   CREATE_LIMIT: RateLimit
   JOIN_LIMIT: RateLimit
   DB: D1Database
+  SCORE_LIMIT: RateLimit
   PUBLISH_LIMIT?: RateLimit
   ADMIN_LIMIT?: RateLimit
   WORKSHOP_ADMIN_TOKEN?: string
@@ -20,28 +23,18 @@ function error(message: string, status = 400) {
 }
 
 async function createRoom(request: Request, env: Env, key: string) {
-  if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
-    return error('请使用 JSON 格式创建房间', 415)
-  }
   if (!(await env.CREATE_LIMIT.limit({ key })).success) return error('建房太频繁，请稍后再试', 429)
 
-  let input: unknown
+  let input: Record<string, unknown>
   try {
-    if (!request.body) return error('缺少玩家信息')
-    let length = 0
-    const chunks: Uint8Array[] = []
-    for await (const chunk of request.body) {
-      length += chunk.byteLength
-      if (length > 2048) return error('建房信息太长', 413)
-      chunks.push(chunk)
-    }
-    input = await new Response(new Blob(chunks)).json()
-  } catch {
+    input = await readBody(request, 2048)
+  } catch (cause) {
+    if (cause instanceof RequestError) return error(cause.message, cause.status)
     return error('无法读取建房信息')
   }
   const owner = identityOf(input)
   if (!owner) return error('请填写 1 到 10 个字的昵称并选择头像')
-  const { gameId } = input as { gameId?: unknown }
+  const { gameId } = input
   if (!isRoomGame(gameId)) return error('该游戏不支持联机房间')
 
   // Reserve both the number and host seat in one DO operation. Only retry collisions.
@@ -61,6 +54,7 @@ export default {
     const origin = request.headers.get('Origin')
     if (origin && origin !== url.origin) return error('请在本站打开游戏', 403)
     const key = request.headers.get('CF-Connecting-IP') || 'local'
+    if (url.pathname === '/api/leaderboard') return leaderboard(request, env)
     if (url.pathname === '/api/workshop' || url.pathname.startsWith('/api/workshop/')) {
       return workshop(request, env)
     }

@@ -1,10 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion, Euler, Vector3 } from 'three';
+import { CONTACT_SECONDS, PEG_POINTS, RING_COUNT } from '../../../shared/games/waterfever.ts';
 import { createRingWater } from './hydrodynamics.ts';
 import { TANK } from './tank.ts';
 import type { JetPulses } from './jets.ts';
 
-export const RING_COUNT = 12;
 export const RADIUS = 0.25;
 export const TUBE = 0.05;
 // 内部深度比圆环外径多 15%，保留翻转空间并减少前后错层。
@@ -15,9 +15,9 @@ export const PEG_RADIUS = 0.045;
 export const PEG_BASE_RADIUS = RADIUS + TUBE + 0.01;
 export const COLORS = [0x9cfbd7, 0xff9d89, 0xb5a0ff, 0xffdc8f, 0x77d9f6, 0xf4a4cd];
 export const PEGS = [
-  { x: -2.5, z: 0, base: 1.3, height: 2.35, points: 100, color: 0x8df9d1 },
-  { x: 0, z: 0, base: 3.25, height: 4.3, points: 250, color: 0xffd58a },
-  { x: 2.5, z: 0, base: 2.1, height: 3.15, points: 150, color: 0x9bc5ff },
+  { x: -2.5, z: 0, base: 1.3, height: 2.35, points: PEG_POINTS[0], color: 0x8df9d1 },
+  { x: 0, z: 0, base: 3.25, height: 4.3, points: PEG_POINTS[1], color: 0xffd58a },
+  { x: 2.5, z: 0, base: 2.1, height: 3.15, points: PEG_POINTS[2], color: 0x9bc5ff },
 ];
 export const STEP = 1 / 120;
 const normal = new Vector3();
@@ -120,7 +120,7 @@ export async function createPhysics(onScore: RingEvent, onNearMiss: RingEvent = 
     const peg = PEGS.find(item => threadedPeg(ring.body.translation(), ring.body.rotation(), item)) ?? null;
     ring.contactTime = peg === ring.peg ? ring.contactTime + STEP : 0;
     ring.peg = peg;
-    if (!peg || ring.contactTime < 0.12) return;
+    if (!peg || ring.contactTime < CONTACT_SECONDS) return;
     ring.scored = true;
     onScore(ring, peg);
   }

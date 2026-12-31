@@ -12,7 +12,7 @@ const amount = ref(legal.value!.minRaiseTo)
 const label = computed(() => props.room.currentBet ? '加注到' : '下注')
 const progress = computed(() => {
   const limits = legal.value
-  if (!limits || limits.maxRaiseTo === limits.minRaiseTo) return '100%'
+  if (!limits) return '0%'
   return 100 * (amount.value - limits.minRaiseTo) / (limits.maxRaiseTo - limits.minRaiseTo) + '%'
 })
 function preset(fraction: number) {
@@ -46,14 +46,14 @@ onBeforeUnmount(() => dialog.value?.close())
         <div class="slider">
           <button aria-label="减少 1" :disabled="amount===legal.minRaiseTo" @click="amount--"><Minus/></button>
           <input id="wager" v-model.number="amount" aria-label="调整筹码" type="range" :style="{'--progress':progress}"
-            :min="legal.minRaiseTo" :max="legal.maxRaiseTo" :disabled="legal.minRaiseTo===legal.maxRaiseTo" step="1"/>
+            :min="legal.minRaiseTo" :max="legal.maxRaiseTo" step="1"/>
           <button aria-label="加 1" :disabled="amount===legal.maxRaiseTo" @click="amount++"><Plus/></button>
         </div>
         <div class="presets">
           <button @click="amount=legal.minRaiseTo">最小</button>
           <button @click="preset(.5)">半池</button>
           <button @click="preset(1)">满池</button>
-          <button @click="amount=legal.maxRaiseTo">最大</button>
+          <button @click="amount=legal.maxRaiseTo">全下</button>
         </div>
         <footer>
           <button class="cancel" @click="emit('close')">取消</button>
