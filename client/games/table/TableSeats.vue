@@ -63,8 +63,10 @@ function pokerPosition(room: RoomView<'holdem'>, id: string) {
 .table-seats {
   position:absolute;left:var(--side);top:50%;transform:translateY(-50%);
   display:flex;align-items:flex-start;flex-direction:column;gap:clamp(5px,1vh,11px);
-  --badge:clamp(28px,4.5vh,40px);--width:calc(var(--rail) - var(--side) - 28px);
+  --badge:clamp(28px,4.5vh,40px);--width:calc(156px - var(--side));
 }
+@media(min-width:1200px){.table-seats{--width:calc(184px - var(--side))}}
+@media(min-width:1480px){.table-seats{--width:calc(214px - var(--side))}}
 .seat {
   display:flex;align-items:center;gap:9px;position:relative;
   background:linear-gradient(100deg,#442c23f2,#422e28d9);color:#fff0d6;border-radius:30px;

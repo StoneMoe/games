@@ -206,9 +206,9 @@ function community(parent: Group, room: RoomView<'holdem'>, narrow: boolean) {
   const potChips = chips(parent, -1.12, -.66, room.pot, .98)
   if (potChips) potChips.name = 'pot'
   const mine = room.seats.find(s => s.id === room.me)!
-  const pile = chips(parent, narrow ? .735 : 1.53, 1.3, mine.stack, narrow ? .77 : 1.08)
+  const pile = chips(parent, narrow ? .96 : 1.53, 1.3, mine.stack, narrow ? .77 : 1.08)
   if (pile) interactive(pile, 'chips')
-  if (room.dealer === room.me) place(parent, dealerButton(), narrow ? -.4 : -.72, 0, 1.3)
+  if (room.dealer === room.me) place(parent, dealerButton(), narrow ? -.8 : -.72, 0, 1.3)
 }
 
 export function packActionLabel(room: RoomView<'headwords'>) {

@@ -14,15 +14,15 @@ type Motion = (elapsed: number) => void
 function inHand(room: RoomView, hand: Group) {
   if (room.phase === 'waiting') return
   if (room.gameId === 'headwords') {
-    const note = wordCard(room.words[room.me] || '？', !!room.words[room.me], false, 1.58)
-    place(hand, note, 0, 0, 0)
+    const word = room.words[room.me]
+    if (word) place(hand, wordCard(word, true, false, 1.58), 0, 0, 0)
     return
   }
   const seat = room.seats.find(s => s.id === room.me)!
   for (const [i, card] of seat.cards.entries()) {
     const part = playingCard(card, .86, room.results.some(p => p.winners.some(w => w.id === room.me && w.best.includes(card))))
-    place(hand, part, (i - .5) * .72, 0, i * .04)
-    part.rotation.z = i ? -.1 : .1
+    place(hand, part, (i - .5) * .75, 0, i * .012)
+    part.rotation.z = i ? -.12 : .12
   }
 }
 
@@ -73,6 +73,15 @@ function deckChanged(room: RoomView, previous?: RoomView) {
   return previous.pack?.id !== room.pack?.id
 }
 
+function turnChanged(room: RoomView, previous: RoomView) {
+  if (room.turn !== previous.turn || room.phase !== previous.phase) return true
+  // 同一人可能连续猜词，或在德州换轮后继续第一个行动。
+  if (room.gameId === 'headwords' && previous.gameId === 'headwords') {
+    return room.lastGuess?.id !== previous.lastGuess?.id
+  }
+  return room.gameId === 'holdem' && previous.gameId === 'holdem' && room.street !== previous.street
+}
+
 function lights(scene: Scene, dark: boolean) {
   scene.background = new Color(dark ? 0x312735 : 0xb58063)
   // 漫射光为主，让白色绒毛和窗边的轮廓保留层次。
@@ -117,7 +126,8 @@ export function createTable(canvas: HTMLCanvasElement, initial: RoomView, select
   let yaw = 0, target = 0, pitch = 0, targetPitch = 0
   let grab: { x: number; y: number; id: number; yaw: number; pitch: number; drag: boolean } | undefined
   let tapped: Pick | undefined
-  let narrow = false, aim = 0, handLevel = 0
+  let narrow = false, aim = 0
+  const handAnchor = new Vector2()
   let peek = false
   let raise = 0
 
@@ -155,57 +165,52 @@ export function createTable(canvas: HTMLCanvasElement, initial: RoomView, select
     if (room.gameId === 'headwords' && previous?.gameId === 'headwords') wordMotions(room, previous)
     if (room.gameId === 'holdem' && previous?.gameId === 'holdem') pokerMotions(room, previous)
   }
-  function focusTurn() {
-    const focus = positions.find(s => s.p?.id === room.turn)
-    target = focus && narrow && !poker ? focus.theta * .82 : 0
-    targetPitch = 0
-  }
   function seatPlayers() {
     const old = positions
     positions = seating(room, camera.aspect, camera.position.z)
     const moved = positions.length !== old.length || positions.some((seat, i) =>
       seat.p?.id !== old[i].p?.id || seat.theta !== old[i].theta || seat.size !== old[i].size)
     if (moved) populate()
+    return moved
   }
   function update(next: RoomView) {
     const previous = room
     room = next
-    seatPlayers()
+    const moved = seatPlayers()
     arrange(previous)
-    if (room.turn !== previous.turn || room.phase !== previous.phase) focusTurn()
+    if (turnChanged(room, previous) || (moved && room.turn)) turnTo(room.turn)
   }
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
-    // 让出常驻名单的宽度，光轴对准剩余空间的中心，仍用完整画布接收拖动和点选。
-    const rail = parseFloat(getComputedStyle(canvas).getPropertyValue('--rail'))
-    camera.setViewOffset(w - rail, h, -rail, 0, w, h)
+    camera.aspect = w / h
     narrow = camera.aspect < 1
     const cramped = h < 500
     // 竖屏保留近景手牌空间，不用超广角强行塞入全部座位。
     camera.position.set(0, narrow ? 2.54 : 2.32, narrow ? 4.67 : 4.5)
     camera.fov = narrow ? MathUtils.clamp(63 / camera.aspect ** .16, 62, 78) : MathUtils.clamp(51 / camera.aspect ** .09, 45, 52)
-    if (rail && !narrow) camera.fov = Math.max(camera.fov, MathUtils.radToDeg(2 * Math.atan(.71 / camera.aspect)))
+    if (!narrow) camera.fov = Math.max(camera.fov, MathUtils.radToDeg(2 * Math.atan(.71 / camera.aspect)))
     aim = Math.atan2(camera.position.y - (narrow ? .28 : cramped ? .44 : .57), camera.position.z)
-    handLevel = narrow ? h < 670 ? .151 : .176 : cramped ? .25 : .286
+    // 竖屏把自己的牌放在桌面和操作区之间。横屏靠近操作区左侧，给较高的底牌留出空间。
+    if (narrow) handAnchor.set(0, Math.min(.24, .4 - 116 / h) - (poker ? .025 : 0))
+    else handAnchor.set(w < 960 ? -.29 : -.235, poker ? .33 : .365)
     camera.updateProjectionMatrix()
     const pixelRatio = Math.min(devicePixelRatio, 1.75, Math.sqrt(2_200_000 / (w * h)))
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(w, h, false)
     seatPlayers()
-    focusTurn()
+    turnTo(room.turn)
     arrange()
   }
   function hold() {
     const span = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))
     const width = span * camera.aspect
-    const scale = Math.min(width * (narrow ? .161 : .086), span * .18)
-    const size = scale * (1 + Math.max(0, raise) * .62)
-    hand.scale.setScalar(size)
-    const x = narrow ? -.305 : -.33
-    hand.position.set(width * x * (1 - Math.max(0, raise)), span * handLevel * (-1 + raise * .86), -1)
-    hand.rotation.set(-.19, -.1, -.095 * (1 - raise))
+    const scale = narrow ? Math.min(width * .19, span * .112) : Math.min(width * .084, span * .17)
+    const lift = Math.max(0, raise)
+    hand.scale.setScalar(scale * (1 + lift * .62))
+    hand.position.set(width * handAnchor.x * (1 - lift), -span * handAnchor.y * (1 - raise), -1)
+    hand.rotation.set(-.12 * (1 - lift), 0, 0)
   }
 
   function render(now: number) {
@@ -235,11 +240,10 @@ export function createTable(canvas: HTMLCanvasElement, initial: RoomView, select
     peek = false
   }
   function center() {
-    target = 0
-    targetPitch = 0
-    peek = false
+    turnTo(null)
   }
-  function turnTo(id: string) {
+  function turnTo(id: string | null) {
+    // 座位只包含同桌。自己行动或无人行动时，镜头正对桌心。
     target = positions.find(s => s.p?.id === id)?.theta ?? 0
     targetPitch = 0
     peek = false
