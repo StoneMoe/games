@@ -46,7 +46,7 @@
 .room-menu button:last-child{color:#ffbe9c}
 .room-tools button:hover,.table-brand:hover,.room-menu button:hover{background:#ffffff23}
 .game-room button:focus-visible{outline:3px solid #f4c76a;outline-offset:3px}
-.play-dock{position:absolute;text-align:center;bottom:calc(clamp(22px,4.3vh,52px) + env(safe-area-inset-bottom));width:min(65vw,810px);inset-inline:var(--rail) 0;margin:auto;pointer-events:none}
+.play-dock{position:absolute;text-align:center;bottom:calc(clamp(22px,4.3vh,52px) + env(safe-area-inset-bottom));width:min(65vw,810px);inset-inline:0;margin:auto;pointer-events:none}
 .turn-legend{max-width:max-content;margin:0 auto 18px;text-shadow:0 2px 6px #20100ac9,0 1px 3px #160b07;animation:arrive .26s ease-out both}
 .turn-legend h2{font-size:clamp(20px,3.4vh,34px);font-weight:900;letter-spacing:.025em;overflow-wrap:anywhere;color:#fff4df}
 .turn-legend p{font-size:clamp(13px,1.8vh,18px);line-height:1.46;margin-top:5px;overflow-wrap:anywhere}

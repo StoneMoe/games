@@ -11,9 +11,8 @@ watch([() => props.active, () => props.street], () => {
   if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
   // 从最终位置反推起点，转场期间按钮原地可点。
   const rect = el.getBoundingClientRect()
-  const x = props.street ? 0 : (innerWidth - rect.width) / 2 - rect.left
   const y = props.street ? Math.min(0, innerHeight * .72 - rect.top) : (innerHeight - rect.height) / 2 - rect.top
-  const start = 'translate(' + x + 'px,' + y + 'px)'
+  const start = 'translateY(' + y + 'px)'
   const scale = props.street ? 1.28 : 1.65
   el.animate([
     { transform: start + ' scale(1.12)', opacity: 0, offset: 0 },
