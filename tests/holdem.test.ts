@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act, createGame, syncGame, viewGame, type GameState } from '../server/games/holdem/index.ts'
-import type { Card, GameAction } from '../shared/games/holdem.ts'
+import { NEXT_HAND_SECONDS, type Card, type GameAction } from '../shared/games/holdem.ts'
 import type { Player } from '../shared/protocol.ts'
 
 function players(n: number): Player[] {
@@ -22,7 +22,7 @@ function withStacks(...stacks: number[]) {
   game.dealer = roster.at(-1)!.id
   game.bb = null
   game.seats.forEach((s, i) => { s.stack = stacks[i] })
-  return act(game, { type: 'next' }, 'a', 'a', roster)
+  return syncGame({ ...game, nextSyncAt: 0 }, roster)
 }
 
 function move(game: GameState, type: Exclude<GameAction['type'], 'raise'> | number, roster = players(game.seats.length)) {
@@ -49,7 +49,7 @@ test('德扑 · 建桌人数、房主权限、在线状态和手牌阶段校验'
   offline[1].online = false
   assert.throws(() => act(createGame(), { type: 'start' }, 'a', 'a', offline), /上线/)
   const game = start(2)
-  for (const type of ['reset', 'next', 'start'] as const) assert.throws(() => move(game, type))
+  for (const type of ['reset', 'start'] as const) assert.throws(() => move(game, type))
   assert.throws(() => act(game, { type: 'fold' }, 'b', 'a', players(2)), /轮到/)
   assert.throws(() => act(game, { type: 'ask' } as unknown as GameAction, 'a', 'a', players(2)), /无效/)
 })
@@ -89,11 +89,44 @@ test('德扑 · 单挑庄家下小盲，翻前先出，翻后后出，过牌摊�
   assert.equal(game.street, 'showdown')
   assert.equal(game.pot, 20)
   assert.equal(viewGame(game, 'a').seats[1].cards.length, 2)
-  const next = act(game, { type: 'next' }, 'a', 'a', players(2))
+  const next = syncGame({ ...game, nextSyncAt: 0 }, players(2))
   assert.equal(next.handNo, 2)
   assert.equal(next.dealer, 'b')
   assert.equal(next.seats[1].stack, game.seats[1].stack - 5)
   assert.deepEqual(next.results, [])
+})
+
+test('德扑 · 房主输光后离线不影响计时，有筹码的玩家重连后重新倒计时', t => {
+  let now = 100_000
+  t.mock.method(Date, 'now', () => now)
+  let game = withStacks(10, 100, 100)
+  dealBoard(game, [['Kh', 'Ks'], ['Qh', 'Qs'], ['Ah', 'As']], ['2s', '3h', '5d', '7h', '9c'])
+  game = move(move(game, 'call'), 'call')
+  game = move(move(game, 'check'), 'fold')
+  assert.equal(game.seats[0].stack, 0)
+  const delay = NEXT_HAND_SECONDS * 1000
+  assert.equal(viewGame(game, 'b').nextHandInMs, delay)
+  const roster = players(3)
+  assert.throws(() => act(game, { type: 'next' } as unknown as GameAction, 'a', 'a', roster))
+  roster[0].online = false
+  now += 1000
+  game = syncGame(game, roster)
+  assert.equal(viewGame(game, 'c').nextHandInMs, delay - 1000)
+  roster[1].online = false
+  game = syncGame(game, roster)
+  assert.equal(game.nextSyncAt, null)
+  roster[1].online = true
+  game = syncGame(game, roster)
+  assert.equal(viewGame(game, 'b').nextHandInMs, delay)
+  now += delay - 1
+  assert.equal(syncGame(game, roster).phase, 'finished')
+  now++
+  const next = syncGame(game, roster)
+  assert.equal(next.handNo, game.handNo + 1)
+  assert.equal(next.dealer, 'c')
+  assert.equal(next.seats[0].status, 'out')
+  assert.equal(next.nextSyncAt, null)
+  assert.deepEqual(syncGame(next, roster), next)
 })
 
 test('德扑 · 加注为到达额，非整数、越界与不足完整加注被拒绝', () => {
@@ -184,7 +217,9 @@ test('德扑 · 盲注不足时可自动摊牌，禁止向已全下者继续加�
   game = withStacks(0, 1000, 2000)
   assert.deepEqual(game.seats[0], { id: 'a', stack: 0, bet: 0, committed: 0, status: 'out', cards: [] })
   assert.notEqual(game.turn, 'a')
-  assert.throws(() => withStacks(0, 0, 3000))
+  const finished = withStacks(0, 0, 3000)
+  assert.equal(finished.phase, 'finished')
+  assert.equal(finished.nextSyncAt, null)
 })
 
 test('德扑 · 离线宽限后免费过牌，需要跟注则弃牌，主动离座保留已投入筹码', () => {
@@ -210,5 +245,6 @@ test('德扑 · 离线宽限后免费过牌，需要跟注则弃牌，主动离�
   assert.equal(left.seats[2].committed, 10)
   const last = syncGame(left, roster.slice(0, 1))
   assert.equal(last.phase, 'finished')
+  assert.equal(last.nextSyncAt, null)
   assert.equal(last.seats[0].stack, 1020)
 })

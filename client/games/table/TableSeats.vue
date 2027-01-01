@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Coins, MessageCircleMore, Trophy, WifiOff, X } from '@lucide/vue'
+import { AudioLines, Coins, MessageCircleMore, Trophy, WifiOff, X } from '@lucide/vue'
 import type { Player, RoomView } from '../../../shared/protocol'
 import Avatar from '../../Avatar.vue'
 import { gains, seatNote } from './layout'
 
-const props = defineProps<{ room: RoomView; players: Player[]; guess?: RoomView<'headwords'>['lastGuess'] }>()
+const props = defineProps<{
+  room: RoomView
+  players: Player[]
+  guess?: RoomView<'headwords'>['lastGuess']
+  speaking: ReadonlySet<string>
+}>()
 const emit = defineEmits<{ look: [id: string] }>()
 const seats = computed(() => props.players.map(entry))
 
@@ -18,7 +23,8 @@ function entry(p: Player) {
   const note = room.gameId === 'holdem' && seat ? seatNote(room, seat) : ''
   const label = [
     p.name, p.id === room.me && '我', p.id === room.host && '房主',
-    !p.online && '离线', rank && '第 ' + rank + ' 名', p.id === room.turn && '当前回合',
+    !p.online && '离线', props.speaking.has(p.id) && '正在说话',
+    rank && '第 ' + rank + ' 名', p.id === room.turn && '当前回合',
     position, seat && seat.stack + ' 筹码', note, p.id === room.me ? '视角回正' : '看向该玩家',
   ].filter(Boolean).join(' · ')
   return { p, rank, seat, position, won, label }
@@ -55,6 +61,7 @@ function pokerPosition(room: RoomView<'holdem'>, id: string) {
       <small v-else-if="position" class="position">{{position}}</small>
       <MessageCircleMore v-else-if="room.gameId==='headwords' && p.id===room.turn" class="asking"/>
       <span v-if="guess?.playerId===p.id && !guess.correct" :key="guess.id" class="miss" aria-label="没猜中"><X/></span>
+      <AudioLines v-if="speaking.has(p.id)" class="speaking"/>
     </button>
   </TransitionGroup>
 </template>
@@ -106,6 +113,8 @@ function pokerPosition(room: RoomView<'holdem'>, id: string) {
 .medal[data-rank="3"] {background:linear-gradient(#f9c293,#ca8865);color:#582e24}
 .miss {position:absolute;display:grid;place-items:center;left:5px;width:var(--badge);height:var(--badge);border-radius:50%;background:#a24c3a;color:#ffe4cc;animation:miss 1.4s both;pointer-events:none}
 .miss .lucide {width:70%;stroke-width:3.5}
+.speaking.lucide {position:absolute;left:calc(var(--badge) - 6px);top:-3px;width:18px;height:18px;
+  border-radius:50%;padding:2px;background:#86f5cc;color:#12372c;box-shadow:0 0 0 1px #174d43;stroke-width:3}
 @keyframes miss {0%,100%{opacity:0} 12%,76%{opacity:1}}
 @media(hover:hover) {.seat:hover{border-color:#ffe7b0;box-shadow:0 0 0 2px #ffe7b073}}
 /* 竖屏横排，矮横屏只留一列头像，让桌上的牌和操作都可点。 */
@@ -121,6 +130,7 @@ function pokerPosition(room: RoomView<'holdem'>, id: string) {
   .medal,.away.lucide,.winner.lucide {position:absolute;right:-3px;bottom:-4px;width:18px;height:18px;font-size:11px}
   .away.lucide,.winner.lucide {padding:2px;border-radius:50%;background:#533930;color:#ffebba}
   .miss {left:3px}
+  .speaking.lucide {left:auto;right:-2px;width:15px;height:15px}
 }
 @media(max-height:659px) and (orientation:portrait) {
   .table-seats {--badge:min(28px,calc((100vw - 42px) / var(--seats) - 8px));top:calc(max(12px,2.8vh,env(safe-area-inset-top)) + 46px)}

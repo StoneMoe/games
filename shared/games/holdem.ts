@@ -1,10 +1,11 @@
 export const BUY_IN = 1000
 export const SMALL_BLIND = 5
 export const BIG_BLIND = 10
+export const NEXT_HAND_SECONDS = 8
 export type Card = `${'2'|'3'|'4'|'5'|'6'|'7'|'8'|'9'|'T'|'J'|'Q'|'K'|'A'}${'s'|'h'|'d'|'c'}`
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown'
 export type GameAction =
-  | { type: 'start' | 'next' | 'reset' | 'fold' | 'check' | 'call' | 'allin' }
+  | { type: 'start' | 'reset' | 'fold' | 'check' | 'call' | 'allin' }
   | { type: 'raise'; to: number }
 export type PokerSeat = {
   id: string
@@ -29,6 +30,7 @@ export type PotResult = {
 export type GameView = {
   phase: 'waiting' | 'playing' | 'finished'
   handNo: number
+  nextHandInMs: number | null
   street: Street
   turn: string | null
   dealer: string | null

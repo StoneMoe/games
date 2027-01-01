@@ -1,9 +1,12 @@
 import { DurableObject } from 'cloudflare:workers'
 import { catalog, isWordPackGame, type RoomGameId } from '../shared/catalog.ts'
 import { isAvatar, playerName } from '../shared/profile.ts'
+import {
+  CHAT_MAX_LENGTH, type ClientMessage, type Identity, type Player, type RoomView, type ServerMessage,
+} from '../shared/protocol.ts'
 import { uuid } from './http.ts'
-import type { ClientMessage, Identity, Player, RoomView, ServerMessage } from '../shared/protocol.ts'
 import { gameFor, type GameState } from './registry.ts'
+import { handleVoice, syncVoice, type VoiceEnv, type VoiceState } from './voice.ts'
 import { loadPack } from './workshop.ts'
 
 const GRACE = 30_000
@@ -24,7 +27,8 @@ type Snapshot = {
   code: string; gameId: RoomGameId; host: string; seats: Seat[]
   game: GameState; version: number; expires: number; alarm: number
 }
-type SocketState = { id: string | null; at: number; credits: number }
+type SocketState = VoiceState & { id: string | null; at: number; credits: number }
+type RoomEnv = VoiceEnv & { DB: D1Database }
 
 // Only the public projection of seats can be used in messages or game rules.
 function playersOf(room: Snapshot): Player[] {
@@ -53,19 +57,21 @@ function reject(ws: WebSocket, message: string) {
 }
 
 function parse(data: string | ArrayBuffer): ClientMessage | null {
-  if (typeof data !== 'string' || data.length > 2048) return null
+  // 语音 SDP 最长 16 KiB，JSON 会转义其中的换行。
+  if (typeof data !== 'string' || data.length > 32 * 1024) return null
   try {
     const value = JSON.parse(data)
+    if (data.length > 2048 && value?.type !== 'voice') return null
     return typeof value?.type === 'string' ? value : null
   } catch {
     return null
   }
 }
 
-export class GameRoom extends DurableObject<{ DB: D1Database }> {
+export class GameRoom extends DurableObject<RoomEnv> {
   private room?: Snapshot
 
-  constructor(ctx: DurableObjectState, env: { DB: D1Database }) {
+  constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
     this.room = ctx.storage.kv.get<Snapshot>('room')
@@ -73,8 +79,7 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
     const connected = new Set(ctx.getWebSockets().map(ws => ws.deserializeAttachment()?.id))
     const missing = this.room?.seats.filter(s => s.offlineAt === null && !connected.has(s.id))
     if (this.room && this.room.expires > Date.now() && missing?.length) {
-      for (const seat of missing) seat.offlineAt = Date.now()
-      this.save(this.room)
+      this.disconnect(this.room, missing)
     }
   }
 
@@ -92,7 +97,7 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
     return true
   }
 
-  fetch() {
+  fetch(request: Request) {
     const sockets = this.ctx.getWebSockets()
     const now = Date.now()
     // Bound the number of unauthenticated sockets without a timer per handshake.
@@ -105,30 +110,47 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
     }
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
-    server.serializeAttachment({ id: null, at: now, credits: 24 } satisfies SocketState)
+    const turnSource = request.headers.get('CF-Connecting-IP') || 'local'
+    server.serializeAttachment({ id: null, at: now, credits: 24, turnSource } satisfies SocketState)
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  private project(room: Snapshot, ws: WebSocket, me: string) {
+  private project(room: Snapshot, ws: WebSocket, me: string, scope = gameFor(room.gameId).voiceScope(room.game)) {
     const { code, gameId, host, version } = room
     send(ws, {
       type: 'state',
       // Both halves use the same registry key. Spreading a union loses that correlation in TS.
       room: {
         ...gameFor(gameId).viewGame(room.game, me),
-        code, gameId, me, host, version, players: playersOf(room),
+        code, gameId, me, host, version, players: playersOf(room), voice: scope?.mode ?? null,
       } as RoomView,
     })
   }
 
-  // One SQLite-backed KV write per accepted action. Only move the alarm when
-  // an earlier deadline appears; an old alarm can cheaply recheck the new TTL.
-  private save(room: Snapshot, activity = true) {
-    const now = Date.now()
-    const occupied = room.seats.some(s => s.offlineAt === null)
-    if (activity) room.expires = now + (occupied ? IDLE_TTL : EMPTY_TTL)
+  private forEachOnline(room: Snapshot, deliver: (ws: WebSocket, id: string) => void) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const id = ws.deserializeAttachment()?.id
+      if (id && room.seats.some(s => s.id === id && s.offlineAt === null)) deliver(ws, id)
+    }
+  }
+
+  private chat(room: Snapshot, ws: WebSocket, id: string, input: unknown) {
+    const text = typeof input === 'string' ? input.trim() : ''
+    if (!text || text.length > CHAT_MAX_LENGTH) {
+      return send(ws, { type: 'chatError', message: `请输入 1 至 ${CHAT_MAX_LENGTH} 个字符` })
+    }
+    const seat = room.seats.find(s => s.id === id && s.offlineAt === null)
+    if (!seat) return reject(ws, '请先加入房间')
+    const sender = { id, name: seat.name, avatar: seat.avatar }
+    // 聊天只实时转发，避免让同桌正在提交的操作因版本变化而失效。
+    this.forEachOnline(room, peer => send(peer, { type: 'chat', sender, text }))
+  }
+
+  // 房间共用一个 Alarm。只提前唤醒时间，旧 Alarm 触发时再核对当前期限。
+  private scheduleAlarm(room: Snapshot, now: number, occupied: boolean) {
     let next = room.expires
     if (occupied) {
+      if (room.game.nextSyncAt != null) next = Math.min(next, room.game.nextSyncAt)
       for (const { offlineAt } of room.seats) {
         if (offlineAt === null) continue
         const grace = offlineAt + GRACE
@@ -140,12 +162,18 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
       room.alarm = next
       this.ctx.waitUntil(this.ctx.storage.setAlarm(next))
     }
+  }
+
+  private save(room: Snapshot, activity = true) {
+    const now = Date.now()
+    const occupied = room.seats.some(s => s.offlineAt === null)
+    if (activity) room.expires = now + (occupied ? IDLE_TTL : EMPTY_TTL)
+    this.scheduleAlarm(room, now, occupied)
     room.version++
     this.ctx.storage.kv.put('room', room)
-    for (const ws of this.ctx.getWebSockets()) {
-      const id = ws.deserializeAttachment()?.id
-      if (id && room.seats.some(s => s.id === id)) this.project(room, ws, id)
-    }
+    const scope = gameFor(room.gameId).voiceScope(room.game)
+    this.forEachOnline(room, (ws, id) => this.project(room, ws, id, scope))
+    syncVoice(scope, this.ctx.getWebSockets())
   }
 
   private sync(room: Snapshot) {
@@ -192,12 +220,20 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
       if (message?.type !== 'join') return reject(ws, '请先加入房间')
       return this.join(ws, state, room, message)
     }
+    if (message?.type === 'voice') {
+      const scope = gameFor(room.gameId).voiceScope(room.game)
+      return handleVoice(ws, state, message, scope, this.ctx.getWebSockets(), this.env)
+    }
     const now = Date.now()
     state.credits = Math.min(24, state.credits + (now - state.at) / 250)
-    if (state.credits < 1) return send(ws, { type: 'error', message: '操作太快，请稍等' })
+    if (state.credits < 1) {
+      const type = message?.type === 'chat' ? 'chatError' : 'error'
+      return send(ws, { type, message: '操作太快，请稍等' })
+    }
     ws.serializeAttachment({ ...state, credits: state.credits - 1, at: now })
     const id = state.id
     if (!message || message.type === 'join') return send(ws, { type: 'error', message: '无效操作' })
+    if (message.type === 'chat') return this.chat(room, ws, id, message.text)
     if (message.type === 'leave') {
       ws.serializeAttachment(null)
       send(ws, { type: 'left' })
@@ -234,15 +270,19 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
     this.save(room)
   }
 
+  private disconnect(room: Snapshot, seats: Seat[]) {
+    for (const seat of seats) seat.offlineAt = Date.now()
+    // 倒计时可能要求参与者全部在线，断线时就要重新判断。
+    if (room.game.nextSyncAt != null) this.sync(room)
+    this.save(room)
+  }
+
   webSocketClose(ws: WebSocket) {
     const room = this.room
     const id = ws.deserializeAttachment()?.id
     ws.close()
     const seat = room?.seats.find(s => s.id === id)
-    if (room && seat && seat.offlineAt === null) {
-      seat.offlineAt = Date.now()
-      this.save(room)
-    }
+    if (room && seat && seat.offlineAt === null) this.disconnect(room, [seat])
   }
 
   webSocketError(ws: WebSocket) {
@@ -262,16 +302,16 @@ export class GameRoom extends DurableObject<{ DB: D1Database }> {
     if (!room) return
     const now = Date.now()
     if (now >= room.expires) return this.destroy()
-    // A reconnect can make the previous grace alarm stale. Avoid forcing a
-    // version conflict when no visible state actually needs to change.
+    room.alarm = 0
     const hasOnline = room.seats.some(s => s.offlineAt === null)
-    if (!hasOnline || room.seats.every(s => s.offlineAt === null)) {
-      room.alarm = room.expires
-      this.ctx.waitUntil(this.ctx.storage.setAlarm(room.alarm))
+    const gameDue = room.game.nextSyncAt != null && room.game.nextSyncAt <= now
+    const graceExpired = room.seats.some(s => s.offlineAt !== null && now - s.offlineAt >= GRACE)
+    // 重连或重置可能取消了原来的计时。空唤醒不应让玩家的操作因版本变化而失效。
+    if (!hasOnline || (!gameDue && !graceExpired)) {
+      this.scheduleAlarm(room, now, hasOnline)
       this.ctx.storage.kv.put('room', room)
       return
     }
-    room.alarm = 0
     const timeout = room.game.phase === 'playing' ? RESERVE_SEAT : GRACE
     room.seats = room.seats.filter(s => s.offlineAt === null || now - s.offlineAt < timeout)
     this.sync(room)

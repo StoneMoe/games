@@ -6,9 +6,12 @@ import {
 import type { RoomView } from '../../../shared/protocol'
 import { catalog } from '../../../shared/catalog'
 import { copyLink, shareLink, send, connecting, sending } from '../../socket'
+import { useVoice } from '../../voice'
 import Avatar from '../../Avatar.vue'
 import Modal from '../../Modal.vue'
 import PlayingCard from '../PlayingCard.vue'
+import RoomChat from './RoomChat.vue'
+import RoomVoice from './RoomVoice.vue'
 import TableSeats from './TableSeats.vue'
 import { createTable } from './scene'
 import { seatNote, rankedPlayers, type Pick } from './layout'
@@ -36,6 +39,7 @@ const focus = ref('')
 const copy = () => copyLink(shareLink('room', props.room.code))
 const roster = computed(() => props.room.gameId === 'headwords' ? rankedPlayers(props.room) : props.room.players)
 const sound = createSounds()
+const voice = useVoice()
 const audible = ref(true)
 let table: ReturnType<typeof createTable> | undefined
 
@@ -127,11 +131,14 @@ onBeforeUnmount(() => {
       <button v-if="waiting" class="table-brand" title="复制房间邀请链接" @click="copy">
         <img src="/dice.svg" alt=""/><span>{{catalog[room.gameId].title}}</span><b>{{room.code}}</b><Copy/>
       </button>
+      <slot v-else name="status"/>
       <div class="room-tools">
         <button title="本桌玩家" aria-label="本桌玩家" @click="showPlayers()"><Users/><span v-if="waiting">{{online}} / 8</span></button>
+        <RoomChat :me="room.me"/>
+        <RoomVoice v-if="room.voice" :scope="room.voice" :players="room.players" :voice="voice"/>
         <button title="更多" aria-label="更多" popovertarget="room-menu"><Ellipsis/></button>
       </div>
-      <div id="room-menu" ref="menu" class="room-menu" popover @click="menu?.hidePopover()">
+      <div id="room-menu" ref="menu" class="room-panel room-menu" popover @click="menu?.hidePopover()">
         <small>{{catalog[room.gameId].title}} · {{room.code}}</small>
         <slot name="menu"/>
         <button v-if="poker && !waiting" @click="dialog='log'"><History/>本手记录</button>
@@ -146,7 +153,7 @@ onBeforeUnmount(() => {
       <button class="wood-button gold" @click="send({type:'leave'})">返回大厅</button>
     </div>
     <template v-else>
-      <TableSeats :room="room" :players="roster" :guess="guess" @look="look"/>
+      <TableSeats :room="room" :players="roster" :guess="guess" :speaking="voice.speaking" @look="look"/>
       <div class="play-dock" :class="{active:room.turn===room.me,settled:room.phase==='finished'}">
         <slot name="signal"/>
         <div v-if="title" :key="room.turn||room.phase" class="turn-legend" aria-live="polite">

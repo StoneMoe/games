@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createDeck, evaluate } from '../server/games/holdem/hands.ts'
+import { createDeck } from '../server/games/holdem/hands.ts'
+import { evaluate } from '../shared/games/holdem-hands.ts'
 import type { Card } from '../shared/games/holdem.ts'
 
 const cards = (s: string) => s.split(' ') as Card[]

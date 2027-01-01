@@ -1,6 +1,7 @@
 import { ref, shallowRef } from 'vue'
-import type { RoomAction, Identity, RoomView, ServerMessage } from '../shared/protocol'
+import type { ChatMessage, ClientMessage, RoomAction, Identity, RoomView, ServerMessage } from '../shared/protocol'
 import type { PackGameId, RoomGameId } from '../shared/catalog'
+import type { VoiceEvent, VoiceRequest } from '../shared/voice'
 
 export const toast = ref('')
 let toastTimer = 0
@@ -38,6 +39,8 @@ export async function copyLink(link: string) {
 
 
 export const room = shallowRef<RoomView>()
+export const chatMessages = shallowRef<(ChatMessage & { seq: number })[]>([])
+let chatSequence = 0
 export const connecting = ref(false)
 export const sending = ref(false)
 export const invite = ref(new URL(location.href).searchParams.get('room')?.match(/^\d{6}$/)?.[0] ?? '')
@@ -45,6 +48,13 @@ let socket: WebSocket | undefined
 let timeout = 0, retry = 0, pulse = 0, failures = 0
 let selectedPack: string | undefined
 let session: { code: string; player: Identity } | undefined
+let voiceHandler: ((event?: VoiceEvent) => void) | undefined
+
+// 重连时桌面仍然挂载。旧连接结束时立即通知语音组件释放麦克风。
+export function listenVoice(handler: (event?: VoiceEvent) => void) {
+  voiceHandler = handler
+  return () => { voiceHandler = undefined }
+}
 
 function stop() {
   window.clearTimeout(timeout)
@@ -53,12 +63,14 @@ function stop() {
   const old = socket
   socket = undefined
   old?.close()
+  voiceHandler?.()
   sending.value = false
 }
 function clearRoom() {
   const wasSeated = !!room.value
   stop()
   room.value = undefined
+  chatMessages.value = []
   session = undefined
   selectedPack = undefined
   failures = 0
@@ -67,12 +79,23 @@ function clearRoom() {
   if (wasSeated) history.replaceState(null, '', '/')
 }
 
+export function sendLive(message: VoiceRequest | { type: 'chat'; text: string }) {
+  if (!room.value || connecting.value || socket?.readyState !== WebSocket.OPEN) return false
+  socket.send(JSON.stringify(message))
+  return true
+}
+
+export function sendChat(text: string) {
+  return sendLive({ type: 'chat', text })
+}
+
 export function send(action: RoomAction) {
   if (action.type === 'leave' && (connecting.value || !room.value)) {
     clearRoom()
     return
   }
   if (!room.value || !socket || socket.readyState !== WebSocket.OPEN || sending.value || connecting.value) return
+  if (action.type === 'leave') voiceHandler?.()
   socket.send(JSON.stringify({ ...action, version: room.value.version }))
   sending.value = true
   window.clearTimeout(timeout)
@@ -102,9 +125,16 @@ function connect() {
     if (ws !== socket) return
     lastSeen = Date.now()
     if (data === 'pong') return
+    const event: ServerMessage = JSON.parse(data)
+    // 聊天和语音消息不代表正在提交的游戏操作已完成。
+    if (event.type === 'voice') return voiceHandler?.(event)
+    if (event.type === 'chatError') return notify(event.message)
+    if (event.type === 'chat') {
+      chatMessages.value = [...chatMessages.value, { ...event, seq: ++chatSequence }].slice(-100)
+      return
+    }
     window.clearTimeout(timeout)
     sending.value = false
-    const event: ServerMessage = JSON.parse(data)
     if (event.type === 'error') {
       notify(event.message)
       if (event.fatal) clearRoom()

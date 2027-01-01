@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Card } from '../../shared/games/holdem'
+import { rankLabel, suitOf } from './cards'
 const props = defineProps<{ card?: Card; back?: boolean; highlight?: boolean }>()
-const suits = {
-  s: { label:'黑桃', glyph:'♠' },
-  h: { label:'红桃', glyph:'♥' },
-  d: { label:'方块', glyph:'♦' },
-  c: { label:'梅花', glyph:'♣' },
-}
-const suit = computed(() => props.card && suits[props.card[1] as keyof typeof suits])
-const rank = computed(() => props.card?.[0]==='T' ? '10' : props.card?.[0])
+const suit = computed(() => props.card && suitOf(props.card))
+const rank = computed(() => props.card && rankLabel(props.card))
 </script>
 <template>
   <span v-if="suit && card" class="p-card face" role="img" :aria-label="suit.label + rank" :class="{ scarlet:'hd'.includes(card[1]), highlight }">

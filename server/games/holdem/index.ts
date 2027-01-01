@@ -1,12 +1,13 @@
 import {
-  BIG_BLIND, BUY_IN, SMALL_BLIND,
+  BIG_BLIND, BUY_IN, NEXT_HAND_SECONDS, SMALL_BLIND,
   type Card, type GameAction, type GameView, type Legal, type PokerSeat,
 } from '../../../shared/games/holdem.ts'
+import { evaluate } from '../../../shared/games/holdem-hands.ts'
 import type { Player } from '../../../shared/protocol.ts'
-import { createDeck, evaluate } from './hands.ts'
+import { createDeck } from './hands.ts'
 
-// Only the server keeps the undealt cards and each player's last action price.
-export type GameState = Omit<GameView, 'legal'> & {
+export type GameState = Omit<GameView, 'legal' | 'nextHandInMs'> & {
+  nextSyncAt: number | null
   deck: Card[]
   raiseSize: number
   actedAt: Record<string, number>
@@ -15,7 +16,7 @@ export type GameState = Omit<GameView, 'legal'> & {
 
 export function createGame(): GameState {
   return {
-    phase: 'waiting', handNo: 0, street: 'preflop', turn: null, dealer: null, sb: null, bb: null,
+    phase: 'waiting', handNo: 0, nextSyncAt: null, street: 'preflop', turn: null, dealer: null, sb: null, bb: null,
     board: [], seats: [], pot: 0, currentBet: 0, results: [], log: [],
     deck: [], raiseSize: BIG_BLIND, actedAt: {}, names: {},
   }
@@ -54,7 +55,8 @@ export function viewGame(game: GameState, me: string): GameView {
   const seats = game.seats.map(s => ({
     ...s, cards: me === s.id || (street === 'showdown' && inPot(s)) ? s.cards : [],
   }))
-  return { phase, handNo, street, turn, dealer, sb, bb, board, seats, pot, currentBet, legal, results, log }
+  const nextHandInMs = game.nextSyncAt == null ? null : Math.max(0, game.nextSyncAt - Date.now())
+  return { phase, handNo, nextHandInMs, street, turn, dealer, sb, bb, board, seats, pot, currentBet, legal, results, log }
 }
 
 function note(game: GameState, message: string) {
@@ -75,7 +77,14 @@ function commit(game: GameState, seat: PokerSeat, amount: number) {
   if (seat.stack === 0) seat.status = 'allin'
 }
 
-function settle(game: GameState) {
+function nextHandAt(game: GameState, players: Player[]) {
+  // 结算保留离座玩家的投入和结果，下一手只看仍在座且有筹码的玩家。
+  const remaining = players.filter(p => game.seats.some(s => s.id === p.id && s.stack > 0))
+  if (remaining.length < 2 || remaining.some(p => !p.online)) return null
+  return game.nextSyncAt ?? Date.now() + NEXT_HAND_SECONDS * 1000
+}
+
+function settle(game: GameState, players: Player[]) {
   // Return the unmatched portion of a bet before constructing any pots.
   const [high, second] = game.seats.slice().sort((a, b) => b.committed - a.committed)
   const refund = high.committed - second.committed
@@ -125,6 +134,7 @@ function settle(game: GameState) {
     note(game, label + ' · ' + winners.map(w => game.names[w.id] + ' +' + w.amount).join('、'))
     game.results.push({ amount, winners })
   }
+  game.nextSyncAt = nextHandAt(game, players)
 }
 
 function nextStreet(game: GameState) {
@@ -147,7 +157,7 @@ function nextStreet(game: GameState) {
 function advance(game: GameState, previous: string, players: Player[]) {
   for (;;) {
     const live = game.seats.filter(inPot)
-    if (live.length === 1) return settle(game)
+    if (live.length === 1) return settle(game, players)
     const active = live.filter(s => s.status === 'active')
     if (active.length <= 1) game.currentBet = Math.max(...live.map(s => s.bet))
     const actor = after(game.seats, previous).find(s => s.status === 'active' &&
@@ -166,7 +176,7 @@ function advance(game: GameState, previous: string, players: Player[]) {
       previous = actor.id
       continue
     }
-    if (game.street === 'river') return settle(game)
+    if (game.street === 'river') return settle(game, players)
     nextStreet(game)
     previous = game.dealer!
   }
@@ -182,9 +192,6 @@ function deal(old: GameState, players: Player[]): GameState {
     return { id, stack, bet: 0, committed: 0, status: stack ? 'active' : 'out', cards: [] }
   })
   const active = game.seats.filter(inPot)
-  if (active.length < 2 || active.length > 8) throw new Error('需要 2 到 8 位有筹码的玩家')
-  if (active.some(s => !players.find(p => p.id === s.id)?.online)) throw new Error('请等待有筹码的玩家上线')
-
   const nextDealer = after(old.seats, old.dealer).find(s => active.some(a => a.id === s.id))
   game.dealer = nextDealer?.id ?? active[0].id
   // When transitioning to heads-up, avoid posting the big blind twice in a row.
@@ -208,6 +215,11 @@ function deal(old: GameState, players: Player[]): GameState {
 }
 
 export function syncGame(game: GameState, players: Player[]): GameState {
+  if (game.phase === 'finished') {
+    const nextSyncAt = nextHandAt(game, players)
+    if (nextSyncAt !== null && nextSyncAt <= Date.now()) return deal(game, players)
+    return { ...game, nextSyncAt }
+  }
   if (game.phase !== 'playing') return game
   const next = structuredClone(game)
   for (const s of next.seats) {
@@ -221,14 +233,21 @@ export function syncGame(game: GameState, players: Player[]): GameState {
   return next
 }
 
+function start(game: GameState, players: Player[]) {
+  if (game.phase !== 'waiting') throw new Error('请先回到等待室')
+  if (players.length < 2 || players.length > 8) throw new Error('需要 2 到 8 位玩家')
+  if (players.some(p => !p.online)) throw new Error('请等待所有玩家上线')
+  return deal(game, players)
+}
+
 export function act(game: GameState, action: GameAction, actorId: string, host: string, players: Player[]): GameState {
   if (!players.some(p => p.id === actorId && p.online)) throw new Error('请重新加入房间')
   if (!action || typeof action.type !== 'string') throw new Error('无效操作')
-  if (action.type === 'start' || action.type === 'next' || action.type === 'reset') {
+  if (action.type === 'start' || action.type === 'reset') {
     if (actorId !== host) throw new Error('只有房主可以这样做')
-    if (action.type === 'start' && game.phase !== 'waiting') throw new Error('请先回到等待室')
-    if (action.type !== 'start' && game.phase !== 'finished') throw new Error('请先结束本手牌')
-    return action.type === 'reset' ? createGame() : deal(game, players)
+    if (action.type === 'start') return start(game, players)
+    if (game.phase !== 'finished') throw new Error('请先结束本手牌')
+    return createGame()
   }
   if (game.phase !== 'playing') throw new Error('当前没有进行中的牌局')
   if (game.turn !== actorId) throw new Error('还没轮到你')

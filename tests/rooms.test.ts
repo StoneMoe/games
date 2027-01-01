@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import test, { type TestContext } from 'node:test'
-import type { ClientMessage, Identity, RoomAction, RoomView, ServerMessage } from '../shared/protocol.ts'
+import {
+  CHAT_MAX_LENGTH, type ClientMessage, type Identity, type RoomAction, type RoomView, type ServerMessage,
+} from '../shared/protocol.ts'
 import type { PackDetail, PackInput, PackList, WorkshopSettings } from '../shared/workshop.ts'
 
 const origin = new URL(process.env.ROOMS_URL || 'http://127.0.0.1:8787').origin
@@ -72,6 +75,108 @@ async function createTable(t: TestContext, owner: Identity) {
     return { socket, room, identity }
   }
 }
+
+test('房间聊天 · 仅已入座玩家收发，使用真实座位且不改变房间版本', { timeout: 15000 }, async t => {
+  const owner = { name: '房主', avatar: 0, token: crypto.randomUUID() }
+  const connect = await createTable(t, owner)
+  const host = await connect(owner)
+  const [joined, guest] = await Promise.all([
+    nextState(host.socket), connect({ name: '朋友', avatar: 1, token: crypto.randomUUID() }),
+  ])
+  const visitor = new WebSocket(host.socket.url)
+  t.after(() => visitor.close())
+  await once(visitor, 'open', { signal: AbortSignal.timeout(8000) })
+
+  const received = nextMessage(host.socket)
+  const first = nextMessage(visitor)
+  for (const text of ['  ', 123, '字'.repeat(CHAT_MAX_LENGTH + 1)]) {
+    const reply = nextMessage(guest.socket)
+    guest.socket.send(JSON.stringify({ type: 'chat', text }))
+    assert.equal((await reply).type, 'chatError')
+  }
+  const echo = nextMessage(guest.socket)
+  guest.socket.send(JSON.stringify({ type: 'chat', text: '  你好！ ', sender: joined.players[0] }))
+  const sender = { id: guest.room.me, name: guest.identity.name, avatar: guest.identity.avatar }
+  for (const message of await Promise.all([received, echo])) {
+    assert.deepEqual(message, { type: 'chat', text: '你好！', sender })
+  }
+
+  // 未入座的连接收到的第一条消息应是入座提示，不能收到刚才的聊天。
+  visitor.send(JSON.stringify({ type: 'chat', text: '有人吗？' }))
+  assert.equal((await first).type, 'error')
+  const update = nextState(host.socket)
+  guest.socket.send(JSON.stringify({ type: 'leave', version: joined.version }))
+  assert.equal((await update).version, joined.version + 1)
+})
+
+test('房间语音 · 仅当前语音连接可定向通信，重新加入前的信令失效', { timeout: 20000 }, async t => {
+  const players = [0, 1, 2].map(avatar => ({ name: '玩家' + avatar, avatar, token: crypto.randomUUID() }))
+  const connect = await createTable(t, players[0])
+  const host = await connect(players[0])
+  const [, guest] = await Promise.all([nextState(host.socket), connect(players[1])])
+  const [, , observer] = await Promise.all([nextState(host.socket), nextState(guest.socket), connect(players[2])])
+  assert.equal(observer.room.voice, 'room')
+
+  async function roster(socket: WebSocket) {
+    const message = await nextMessage(socket)
+    assert.equal(message.type, 'voice')
+    assert.equal(message.action, 'peers')
+    return message
+  }
+
+  const first = nextMessage(observer.socket)
+  const join = JSON.stringify({ type: 'voice', action: 'join', mode: 'room' } satisfies ClientMessage)
+  const wrongMode = nextMessage(host.socket)
+  host.socket.send(JSON.stringify({ type: 'voice', action: 'join', mode: 'team' } satisfies ClientMessage))
+  assert.partialDeepStrictEqual(await wrongMode, { type: 'voice', action: 'error' })
+  const initial = roster(host.socket)
+  host.socket.send(join)
+  const { self } = await initial
+  async function joinGuest() {
+    const updates = Promise.all([roster(host.socket), roster(guest.socket)])
+    guest.socket.send(join)
+    const [hostList, guestList] = await updates
+    assert.deepEqual(hostList.peers, [{ id: guest.room.me, session: guestList.self }])
+    assert.deepEqual(guestList.peers, [{ id: host.room.me, session: self }])
+    return guestList.self
+  }
+
+  const previous = await joinGuest()
+  const left = roster(host.socket)
+  guest.socket.send(JSON.stringify({ type: 'voice', action: 'leave' } satisfies ClientMessage))
+  assert.deepEqual((await left).peers, [])
+  const current = await joinGuest()
+  assert.notEqual(current, previous)
+
+  const turn = { type: 'voice', action: 'turn', self, to: current } satisfies ClientMessage
+  for (const socket of [observer.socket, host.socket]) {
+    const reply = socket === observer.socket ? first : nextMessage(socket)
+    socket.send(JSON.stringify(turn))
+    assert.deepEqual(await reply, { ...turn, iceServers: null, ttl: 0 })
+  }
+
+  // 未加入语音的座位收不到名单，也不能向语音成员发信令。
+  const guestUpdate = roster(guest.socket)
+  const request = { type: 'voice', action: 'signal', to: current, signal: { type: 'offer', sdp: 'v=0' } } satisfies ClientMessage
+  const denied = nextMessage(observer.socket)
+  observer.socket.send(JSON.stringify(request))
+  assert.partialDeepStrictEqual(await denied, { type: 'voice', action: 'error' })
+  const rejected = nextMessage(host.socket)
+  host.socket.send(JSON.stringify({ ...request, to: previous }))
+  assert.partialDeepStrictEqual(await rejected, { type: 'voice', action: 'error' })
+
+  // 第三人加入后，接下来的第一条消息应是朋友离座的房间状态。
+  const joined = Promise.all([roster(host.socket), guestUpdate, roster(observer.socket)])
+  observer.socket.send(join)
+  await joined
+  const received = nextMessage(guest.socket)
+  const update = nextState(observer.socket)
+  const signal = { type: 'offer', sdp: 'v=0\r\n' + 'a=sendrecv\r\n'.repeat(200) }
+  host.socket.send(JSON.stringify({ ...request, from: current, signal }))
+  assert.deepEqual(await received, { type: 'voice', action: 'signal', from: self, signal })
+  guest.socket.send(JSON.stringify({ type: 'leave', version: observer.room.version }))
+  assert.equal((await update).version, observer.room.version + 1)
+})
 
 const workshop = `${origin}/api/workshop`
 

@@ -26,7 +26,7 @@ const canGuess = computed(() => props.room.turn === props.room.me && !paused.val
 const recentGuess = ref<RoomView<'headwords'>['lastGuess']>(null)
 const title = computed(() => {
   if (waiting.value) {
-    if (online.value < 2) return '至少 2 人 · 自备语音'
+    if (online.value < 2) return '至少 2 人开局'
     if (!ready.value) return '等待重连'
     if (host.value) return ''
     return props.room.pack ? '等房主开局' : '等房主选词包'

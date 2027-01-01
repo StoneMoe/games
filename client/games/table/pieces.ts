@@ -1,11 +1,11 @@
 import { CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, TorusGeometry, type Object3D } from 'three'
 import type { Card } from '../../../shared/games/holdem'
+import { rankLabel, suitOf } from '../cards'
 import { Parts } from './interior'
 import { paint, place, plaque, shade } from './surface'
 
 type Brush = CanvasRenderingContext2D
 const paper = '#f0dfc0'
-const suit: Record<string, string> = { s: '♠', h: '♥', c: '♣', d: '♦' }
 const font = '"Microsoft YaHei","PingFang SC",system-ui,sans-serif'
 
 export function text(c: Brush, label: string, size: number, color: string, x: number, y: number, width: number) {
@@ -55,8 +55,8 @@ export function playingCard(card: Card | undefined, width: number, highlight = f
     rounded(c, 0, 0, 240, 332, 19, highlight ? '#ffc152' : '#d6bd9e')
     rounded(c, highlight ? 9 : 2, highlight ? 9 : 2, highlight ? 222 : 236, highlight ? 314 : 326, 16, '#f3e5cb')
     const color = 'hd'.includes(card[1]) ? '#b53237' : '#232338'
-    const rank = card[0] === 'T' ? '10' : card[0]
-    const icon = suit[card[1]]
+    const rank = rankLabel(card)
+    const icon = suitOf(card).glyph
     for (let i = 0; i < 2; i++) {
       text(c, rank, 83, color, 50, 54, 81)
       pip(c, icon, 50, 49, 119)
